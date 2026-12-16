@@ -1,0 +1,10 @@
+# Signierschluessel nie hochladen
+release.jks
+*.jks
+keystore.pass
+# Build-Ausgaben
+build/
+assets/
+i18n/node_modules/
+*.apk
+.DS_Store

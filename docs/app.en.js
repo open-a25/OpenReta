@@ -1428,6 +1428,7 @@ function settingsSheet() {
     {type: 'html', html: "<div class=\"section-title\">Running</div>"},
     {id: 'runs', l: "Runs per week", v: s.runsPerWeek}, {id: 'rmin', l: "Minutes per run", u: 'min', v: s.runMinutes},
     {type: 'html', html: `<div class="section-title">${HCN}</div><div id="hcBox">${hcBoxHtml()}</div>`},
+    ...(Upd.supported() ? [{type: 'html', html: "<div class=\"section-title\">App updates</div>"}, {id: 'updCheck', l: "Check for updates automatically", type: 'toggle', v: D.settings.updCheck !== false}, {type: 'html', html: `<button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="updCheckNow">${ic('refresh-cw')}Check for updates now</button><p class="small mute" style="margin-top:-2px;margin-bottom:12px">${fmtN("Installed: {n}", esc(Upd.mine()))}. At most twice a day the app asks GitHub for a new version. No data about you is sent.</p>`}] : []),
     {type: 'html', html: "<div class=\"section-title\">AI for photo and chat</div>"},
     ...(WEB ? [{type: 'html', html: "<p class=\"small mute\">Photo, chat and barcode search run through your Claude account, without a key. The first time, Claude asks whether the app may do this.</p>"}] : [{type: 'html', html: `<button class="gstart" id="openApi" style="--teal:${AI.key() ? '#16a896' : '#6166f5'}"><span class="stepico" style="--c:${AI.key() ? 'var(--teal)' : 'var(--ind)'};width:46px;height:46px">${ic(AI.key() ? 'plug-zap' : 'plug')}</span><div><b>Connect AI (optional)</b><span>${AI.key() ? fmtN("Connected to {n}", AI.name()) : "For photo and chat, e.g. free with Google Gemini"}</span></div>${ic('chevron-right')}</button>`}]),
     ...(WEB ? [] : [{type: 'html', html: `<p class="small mute" style="margin-top:-2px;margin-bottom:12px">Easiest with Google Gemini: a free key from Google AI Studio, up to a daily limit. Or OpenAI or Anthropic Claude with your own credit. The key stays only on this device.</p>`}]),
@@ -1443,7 +1444,7 @@ function settingsSheet() {
     D.profile = {...(D.profile || {}), name: (v.nm || '').slice(0, 30) || undefined, birthYear: v.by || 0, sex: v.sex, height: v.h || 0, goalKg: v.goal || 0};
     Object.assign(D.goals, {kcal: v.kcal || 2000, p: v.p || 0, c: v.c || 0, f: v.f || 0});
     for (const k of ['tirz', 'sema']) if (v['half_' + k]) D.settings['half_' + k] = v['half_' + k];
-    Object.assign(D.settings, {half: v.half || 6, interval: Math.max(Math.round(v.interval || 7), 1), remind: v.remind ?? D.settings.remind, remindHour: v.hour != null && v.hour !== '' ? +v.hour : D.settings.remindHour, addSport: !!v.addSport, stepsKcal: !!v.stepsKcal, stepBase: v.stepBase != null && v.stepBase !== '' ? Math.max(0, Math.round(v.stepBase)) : 5000, checkin: !!v.checkin, photoRemind: !!v.photoRemind, runsPerWeek: Math.min(Math.max(Math.round(v.runs || 2), 1), 7), runMinutes: v.rmin || 30, apiKey: v.key ?? D.settings.apiKey, model: v.model || D.settings.model || 'claude-sonnet-5-5'});
+    Object.assign(D.settings, {half: v.half || 6, interval: Math.max(Math.round(v.interval || 7), 1), remind: v.remind ?? D.settings.remind, remindHour: v.hour != null && v.hour !== '' ? +v.hour : D.settings.remindHour, addSport: !!v.addSport, stepsKcal: !!v.stepsKcal, stepBase: v.stepBase != null && v.stepBase !== '' ? Math.max(0, Math.round(v.stepBase)) : 5000, checkin: !!v.checkin, photoRemind: !!v.photoRemind, updCheck: v.updCheck ?? D.settings.updCheck, runsPerWeek: Math.min(Math.max(Math.round(v.runs || 2), 1), 7), runMinutes: v.rmin || 30, apiKey: v.key ?? D.settings.apiKey, model: v.model || D.settings.model || 'claude-sonnet-5-5'});
     reminderKey = '';
     if (v.remind) Native.askNotify();
   }});
@@ -3913,13 +3914,13 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.11';
+const APP_VERSION = '1.12';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Free, without ads, by users for users.</p>
     <div class="guide">
       <details open><summary>${tile('shield-alert', 'var(--pro)')}<div><b>Important notice</b><span>No medicine, no advice</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(["OpenReta is a private tool for keeping notes. It is <b>not a medical device</b> and does not replace medical advice.", "The app gives <b>no dose recommendations</b>. Values like “amount in the body” or calories are estimates.", "Retatrutide is <b>not approved</b>. Use is at your own risk. Talk to a doctor.", "For adults aged 18 and over only.", "No liability is accepted for errors in calculations or content."], 'info', 'var(--pro)')}</div></details>
-      <details><summary>${tile('lock', 'var(--teal)')}<div><b>Privacy</b><span>Your data stays with you</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(["All entries are stored <b>only on your device</b>. There is no OpenReta server and no account.", "Cloud backup: if you turn it on, the app puts a file in <b>your</b> Google Drive or iCloud Drive.", "AI (photo, chat): only if you enter your own API key, text or photo go directly to Google (Gemini), OpenAI or Anthropic (Claude). On the free Gemini tier Google may use the inputs to improve its products.", "Barcode search: the product number goes to Open Food Facts.", "Map in the running section: only if you turn it on, the app loads map images from OpenStreetMap for the area of your route.", "Health Connect and Apple Health only if you allow it.", "Deleting: Settings, at the very bottom “Delete all data”."], 'check', 'var(--teal)')}</div></details>
+      <details><summary>${tile('lock', 'var(--teal)')}<div><b>Privacy</b><span>Your data stays with you</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(["All entries are stored <b>only on your device</b>. There is no OpenReta server and no account.", "Cloud backup: if you turn it on, the app puts a file in <b>your</b> Google Drive or iCloud Drive.", "AI (photo, chat): only if you enter your own API key, text or photo go directly to Google (Gemini), OpenAI or Anthropic (Claude). On the free Gemini tier Google may use the inputs to improve its products.", "Barcode search: the product number goes to Open Food Facts.", "Map in the running section: only if you turn it on, the app loads map images from OpenStreetMap for the area of your route.", "App updates (Android): at most twice a day the app asks GitHub whether there is a new version. Nothing about you is sent. Can be turned off in the settings.", "Health Connect and Apple Health only if you allow it.", "Deleting: Settings, at the very bottom “Delete all data”."], 'check', 'var(--teal)')}</div></details>
       <details><summary>${tile('github', 'var(--ind)')}<div><b>Open Source</b><span>Open code, contributions welcome</span></div>${ic('chevron-down')}</summary><div class="gbody"><p class="small" style="margin:0 0 6px">Non-commercial, non-profit project. The code is open under GPL-3.0. Bugs, ideas and translations are welcome on GitHub.</p><p class="small" style="margin:0"><b>github.com/open-a25/OpenReta</b></p></div></details>
       <details><summary>${tile('book-open', 'var(--vio)')}<div><b>Licences</b><span>Free software used</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(["<b>Lucide Icons</b>, ISC licence, copyright Lucide Contributors", "<b>Nunito</b> (font), SIL Open Font License 1.1, copyright The Nunito Project Authors", "<b>ZXing</b> (barcode), Apache License 2.0", "<b>jsPDF</b> (PDF), MIT licence, copyright James Hall and yWorks GmbH", "<b>Open Food Facts</b> (product data), Open Database License (ODbL)", "Medical content in the beginner's guide summarised from the 2026 Beginner’s Guide of the r/Retatrutide community and the studies cited there (incl. TRIUMPH-1)."], 'check', 'var(--vio)')}</div></details>
     </div>
@@ -3940,6 +3941,78 @@ function consentSheet(then) {
   $('#c18Info').onclick = () => { aboutSheet(); const b = $('.sheet [data-close]'); if (b) b.onclick = e => { e.stopPropagation(); consentSheet(then); }; };
 }
 
+/* ---------- App-Update (nur Android-APK): neue Version auf GitHub finden und installieren ---------- */
+const UPD_API = 'https://api.github.com/repos/open-a25/OpenReta/releases/latest';
+const UPD_KEY = 'reta.upd';
+const Upd = {
+  supported: () => IS_APP && !IOS && typeof AndroidApp.updateInstall === 'function',
+  st: (() => { try { return JSON.parse(localStorage.getItem('reta.upd') || '{}') || {}; } catch (e) { return {}; } })(),
+  phase: '', pct: 0, err: '',
+  keep() { try { localStorage.setItem(UPD_KEY, JSON.stringify(this.st)); } catch (e) {} },
+  mine() { try { return AndroidApp.appVersion() || APP_VERSION; } catch (e) { return APP_VERSION; } },
+  newer(a, b) { const x = String(a).replace(/^v/i, '').split('.').map(Number), y = String(b).replace(/^v/i, '').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; },
+  avail() { return this.supported() && this.st.ver && this.st.url && this.newer(this.st.ver, this.mine()) ? this.st : null; },
+  async check(force) {
+    if (!this.supported() || (!force && D.settings.updCheck === false)) return null;
+    if (!force && Date.now() - (this.st.at || 0) < 12 * 3600e3) return this.avail();
+    const res = await xfetch(UPD_API, {headers: {accept: 'application/vnd.github+json'}});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json(), apk = (j.assets || []).find(a => /\.apk$/i.test(a.name || ''));
+    const was = this.st.ver;
+    this.st = {...this.st, at: Date.now(), ver: String(j.tag_name || '').replace(/^v/i, ''), url: apk ? apk.browser_download_url : '', size: apk ? apk.size : 0, notes: String(j.body || '').slice(0, 1500), page: j.html_url || ''};
+    if (was !== this.st.ver) this.st.later = '';
+    this.keep();
+    return this.avail();
+  },
+};
+function updBanner() {
+  const u = Upd.avail();
+  if (!u || u.later === u.ver) return '';
+  return `<div class="gbox" style="--c:var(--teal);margin:0 0 12px">${ic('download')}<span><b>${fmtN("Update to version {n} available", esc(u.ver))}</b> Your data stays.<br><span class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="chip preset" style="--c:var(--teal)" id="updOpen">${ic('refresh-cw')}Update now</button><button class="chip preset" style="--c:var(--mute)" id="updLater">Later</button></span></span></div>`;
+}
+function updBody() {
+  const u = Upd.avail();
+  if (!u) return `<p class="small mute">${Upd.err ? esc(Upd.err) : fmtN("You have the latest version ({n}).", esc(Upd.mine()))}</p><button class="btn" data-close>Done</button>`;
+  const size = u.size ? ` (${fmt(u.size / 1048576, 1)} MB)` : '';
+  if (Upd.phase === 'load' || Upd.phase === 'install') return `<p><b>${Upd.phase === 'install' ? "Handing over to Android …" : "Downloading …"}</b></p>${bar(Math.max(Upd.pct, 0) / 100, 'var(--teal)')}<p class="small mute" style="margin-top:8px">${Upd.pct >= 0 ? Upd.pct + ' %' : ''} Please keep the app open until then.</p>`;
+  if (Upd.phase === 'confirm') return `<div class="gbox" style="--c:var(--teal)">${ic('hand')}<span>In the Android window, tap “Update” or “Install”. OpenReta then closes briefly, just open the app again.</span></div><button class="btn ghost" style="margin-top:12px" id="updGo">${ic('rotate-ccw')}Try again</button>`;
+  const allowed = (() => { try { return AndroidApp.updateCanInstall(); } catch (e) { return true; } })();
+  return `<p class="small mute" style="margin-top:0">${fmtN("Installed: {n}", esc(Upd.mine()))}. ${fmtN("New: {n}", esc(u.ver))}${size}.</p>
+    ${Upd.phase === 'fail' ? `<div class="gbox" style="--c:var(--pro);margin-bottom:12px">${ic('triangle-alert')}<span>${esc(Upd.err)}</span></div>` : ''}
+    ${u.notes ? `<details class="small" style="margin-bottom:12px"><summary><b>What's new</b></summary><div style="white-space:pre-wrap;margin-top:6px">${esc(u.notes)}</div></details>` : ''}
+    ${allowed ? '' : `<div class="gbox" style="--c:var(--ora);margin-bottom:12px">${ic('shield-check')}<span>Android asks once whether OpenReta may install updates. Tap <b>Allow</b>, schalte <b>Allow from this source</b> and then come back here.</span></div><button class="btn ghost" style="--c:var(--ora);margin-bottom:10px" id="updAllow">${ic('settings')}Allow</button>`}
+    <button class="btn" style="--c:var(--teal)" id="updGo" ${allowed ? '' : 'disabled'}>${ic('download')}Download and install</button>
+    <p class="small mute" style="margin-bottom:0">The file comes straight from GitHub. Android only installs it if it is signed by the same developer as your app. Your data stays, but a backup beforehand never hurts.</p>`;
+}
+function updSheet() {
+  sheet(`<h2 class="sh">${ic('refresh-cw')}App update</h2><div id="updBox">${updBody()}</div>`);
+  updWire();
+}
+function updRefresh() { const b = $('#updBox'); if (!b) return; b.innerHTML = updBody(); icons(); updWire(); }
+function updWire() {
+  const a = $('#updAllow'); if (a) a.onclick = () => AndroidApp.updateOpenSettings();
+  const g = $('#updGo'); if (g) g.onclick = () => { save(); Upd.phase = 'load'; Upd.pct = 0; Upd.err = ''; updRefresh(); AndroidApp.updateInstall(Upd.avail().url); };
+}
+window.__upd = (what, v) => {
+  if (what === 'progress') { Upd.phase = 'load'; Upd.pct = v; }
+  else if (what === 'install') { Upd.phase = 'install'; Upd.pct = 100; }
+  else if (what === 'confirm') Upd.phase = 'confirm';
+  else if (what === 'done') { Upd.phase = ''; toast("Update installed"); }
+  else if (what === 'fail') { Upd.phase = 'fail'; Upd.err = {net: "Download failed. Check your internet connection and try again.", aborted: "Update cancelled. You can start it again at any time.", sign: "Android rejected the update because the signature does not match. In that case, download the APK from GitHub once and install it by hand.", url: "The download address is invalid.", start: "The Android install window could not be opened."}[v] || "Android could not install the update. If needed, download the APK from GitHub and install it by hand."; }
+  updRefresh();
+};
+async function updAuto(force) {
+  try { const had = !!Upd.avail(); const u = await Upd.check(force); if (!!u !== had && !sheetOpen()) render(); return u; }
+  catch (e) { if (force) Upd.err = "No connection to GitHub. Try again later."; return null; }
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('#updOpen,#updLater,#updCheckNow');
+  if (!t) return;
+  if (t.id === 'updOpen') updSheet();
+  if (t.id === 'updLater') { Upd.st.later = Upd.st.ver; Upd.keep(); render(); }
+  if (t.id === 'updCheckNow') { t.disabled = true; Upd.err = ''; updAuto(true).then(() => { t.disabled = false; updSheet(); }); }
+});
+
 
 /* ---------- Steuerung ---------- */
 const TABS = [['home', "Overview", 'layout-grid'], ['inj', "Injection", 'syringe'], ['train', "Training", 'dumbbell'], ['body', "Body", 'scale'], ['food', "Nutrition", 'utensils']];
@@ -3949,7 +4022,7 @@ function render() {
   $('#tabbar').style.display = D.session ? 'none' : '';
   const scr = $('#screen'), top = scr.scrollTop;
   let html;
-  try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
+  try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : U.tab === 'home' ? updBanner() : '') + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
   catch (e) { console.error(e); html = `<section class="card"><b>Something went wrong here.</b><p class="small mute">${esc(e.message)}</p></section>`; }
   scr.innerHTML = html;
   scr.scrollTop = top;
@@ -4095,7 +4168,7 @@ window.__back = () => {
   if (U.tab !== 'home') { U.tab = 'home'; render(); $('#screen').scrollTop = 0; return true; }
   return false;
 };
-window.__resume = () => { if (!sheetOpen()) render(); setTimeout(maybeCheckin, 600); if (HC.on() && Date.now() - (D.hc.last || 0) > 15 * 60e3) hcPull(false); };
+window.__resume = () => { if (!sheetOpen()) render(); else updRefresh(); updAuto(false); setTimeout(maybeCheckin, 600); if (HC.on() && Date.now() - (D.hc.last || 0) > 15 * 60e3) hcPull(false); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { stopCamera(); save(); } });
 
 render();
@@ -4109,5 +4182,6 @@ requestAnimationFrame(figLoop);
 if (WEB) cloudInit(); else if (!D.profile) startOnboarding();
 syncReminder(); syncExpReminder(); syncPhotoReminder();
 if (HC.on()) setTimeout(() => hcPull(false), 800);
+setTimeout(() => updAuto(false), 2500);
 
 }

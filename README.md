@@ -15,7 +15,7 @@ No account, no server, no ads, no tracking. Everything stays on your device.
 | **Web app** (any phone or computer) | Open **https://open-a25.github.io/OpenReta/** in your browser. On iPhone: Share, then "Add to Home Screen". On Android: menu, then "Install app". |
 | **iPhone app** | Coming later. Until then use the web app from your home screen. |
 
-Updates on Android: download the new APK and install it over the old one, your data stays.
+Updates on Android: from version 1.12 the app shows a banner when a new version is on GitHub and installs it with one tap (Android asks once for permission). Your data stays. Older versions: download the new APK and install it over the old one.
 
 ## Features
 
@@ -89,7 +89,7 @@ Kein Konto, kein Server, keine Werbung, kein Tracking. Alles bleibt auf deinem G
 
 ## So bekommst du die App
 
-- **Android:** `OpenReta-x.y.apk` unter [Releases](../../releases) laden, öffnen und „Unbekannte Apps installieren“ für Browser oder Dateimanager erlauben. Updates einfach drüber installieren, die Daten bleiben.
+- **Android:** `OpenReta-x.y.apk` unter [Releases](../../releases) laden, öffnen und „Unbekannte Apps installieren“ für Browser oder Dateimanager erlauben. Ab Version 1.12 meldet die App neue Versionen selbst und installiert sie auf Knopfdruck (Android fragt einmalig nach der Erlaubnis). Die Daten bleiben.
 - **Web-App:** **https://open-a25.github.io/OpenReta/** öffnen. iPhone: Teilen, „Zum Home-Bildschirm“. Android: Menü, „App installieren“.
 - **iPhone-App:** kommt später, bis dahin die Web-App nutzen.
 

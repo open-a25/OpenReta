@@ -190,13 +190,13 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.11';
+const APP_VERSION = '1.12';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Kostenlos, ohne Werbung, von Nutzern für Nutzer.</p>
     <div class="guide">
       <details open><summary>${tile('shield-alert', 'var(--pro)')}<div><b>Wichtiger Hinweis</b><span>Keine Medizin, keine Beratung</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(['OpenReta ist ein privates Hilfsmittel zum Aufschreiben. Es ist <b>kein Medizinprodukt</b> und ersetzt keine ärztliche Beratung.', 'Die App gibt <b>keine Dosisempfehlungen</b>. Werte wie „Menge im Körper“ oder Kalorien sind Schätzungen.', 'Retatrutide ist <b>nicht zugelassen</b>. Die Nutzung erfolgt auf eigene Verantwortung. Sprich mit einer Ärztin oder einem Arzt.', 'Nur für Erwachsene ab 18 Jahren.', 'Für Fehler in Berechnungen oder Inhalten wird keine Haftung übernommen.'], 'info', 'var(--pro)')}</div></details>
-      <details><summary>${tile('lock', 'var(--teal)')}<div><b>Datenschutz</b><span>Deine Daten bleiben bei dir</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(['Alle Einträge liegen <b>nur auf deinem Gerät</b>. Es gibt keinen OpenReta-Server und kein Konto.', 'Cloud-Sicherung: Wenn du sie einschaltest, legt die App eine Datei in <b>deinem</b> Google Drive oder iCloud Drive ab.', 'KI (Foto, Chat): Nur wenn du einen eigenen API-Schlüssel einträgst, gehen Text oder Foto direkt an Google (Gemini), OpenAI oder Anthropic (Claude). Im kostenlosen Gemini-Tarif darf Google die Eingaben zur Verbesserung seiner Produkte nutzen.', 'Barcode-Suche: Die Nummer des Produkts geht an Open Food Facts.', 'Karte im Laufbereich: Nur wenn du sie einschaltest, lädt die App Kartenbilder von OpenStreetMap für die Gegend deiner Strecke.', 'Health Connect und Apple Health nur, wenn du es erlaubst.', 'Löschen: Einstellungen, ganz unten „Alle Daten löschen“.'], 'check', 'var(--teal)')}</div></details>
+      <details><summary>${tile('lock', 'var(--teal)')}<div><b>Datenschutz</b><span>Deine Daten bleiben bei dir</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(['Alle Einträge liegen <b>nur auf deinem Gerät</b>. Es gibt keinen OpenReta-Server und kein Konto.', 'Cloud-Sicherung: Wenn du sie einschaltest, legt die App eine Datei in <b>deinem</b> Google Drive oder iCloud Drive ab.', 'KI (Foto, Chat): Nur wenn du einen eigenen API-Schlüssel einträgst, gehen Text oder Foto direkt an Google (Gemini), OpenAI oder Anthropic (Claude). Im kostenlosen Gemini-Tarif darf Google die Eingaben zur Verbesserung seiner Produkte nutzen.', 'Barcode-Suche: Die Nummer des Produkts geht an Open Food Facts.', 'Karte im Laufbereich: Nur wenn du sie einschaltest, lädt die App Kartenbilder von OpenStreetMap für die Gegend deiner Strecke.', 'App-Updates (Android): Die App fragt höchstens zweimal am Tag bei GitHub nach einer neuen Version. Dabei wird nichts von dir übertragen. Abschaltbar in den Einstellungen.', 'Health Connect und Apple Health nur, wenn du es erlaubst.', 'Löschen: Einstellungen, ganz unten „Alle Daten löschen“.'], 'check', 'var(--teal)')}</div></details>
       <details><summary>${tile('github', 'var(--ind)')}<div><b>Open Source</b><span>Offener Code, mitmachen erwünscht</span></div>${ic('chevron-down')}</summary><div class="gbody"><p class="small" style="margin:0 0 6px">Nicht kommerzielles Projekt ohne Gewinnabsicht. Der Code ist offen unter GPL-3.0. Fehler, Ideen und Übersetzungen gern auf GitHub.</p><p class="small" style="margin:0"><b>github.com/open-a25/OpenReta</b></p></div></details>
       <details><summary>${tile('book-open', 'var(--vio)')}<div><b>Lizenzen</b><span>Verwendete freie Software</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(['<b>Lucide Icons</b>, ISC-Lizenz, Copyright Lucide Contributors', '<b>Nunito</b> (Schrift), SIL Open Font License 1.1, Copyright The Nunito Project Authors', '<b>ZXing</b> (Barcode), Apache License 2.0', '<b>jsPDF</b> (PDF), MIT-Lizenz, Copyright James Hall und yWorks GmbH', '<b>Open Food Facts</b> (Produktdaten), Open Database License (ODbL)', 'Medizinische Inhalte im Anfänger-Guide zusammengefasst aus dem Beginner’s Guide 2026 der Community r/Retatrutide und den dort genannten Studien (u. a. TRIUMPH-1).'], 'check', 'var(--vio)')}</div></details>
     </div>
@@ -216,3 +216,75 @@ function consentSheet(then) {
   $('#c18Ok').onclick = () => { D.settings.consent = Date.now(); save(); closeSheet(); if (then) then(); };
   $('#c18Info').onclick = () => { aboutSheet(); const b = $('.sheet [data-close]'); if (b) b.onclick = e => { e.stopPropagation(); consentSheet(then); }; };
 }
+
+/* ---------- App-Update (nur Android-APK): neue Version auf GitHub finden und installieren ---------- */
+const UPD_API = 'https://api.github.com/repos/open-a25/OpenReta/releases/latest';
+const UPD_KEY = 'reta.upd';
+const Upd = {
+  supported: () => IS_APP && !IOS && typeof AndroidApp.updateInstall === 'function',
+  st: (() => { try { return JSON.parse(localStorage.getItem('reta.upd') || '{}') || {}; } catch (e) { return {}; } })(),
+  phase: '', pct: 0, err: '',
+  keep() { try { localStorage.setItem(UPD_KEY, JSON.stringify(this.st)); } catch (e) {} },
+  mine() { try { return AndroidApp.appVersion() || APP_VERSION; } catch (e) { return APP_VERSION; } },
+  newer(a, b) { const x = String(a).replace(/^v/i, '').split('.').map(Number), y = String(b).replace(/^v/i, '').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; },
+  avail() { return this.supported() && this.st.ver && this.st.url && this.newer(this.st.ver, this.mine()) ? this.st : null; },
+  async check(force) {
+    if (!this.supported() || (!force && D.settings.updCheck === false)) return null;
+    if (!force && Date.now() - (this.st.at || 0) < 12 * 3600e3) return this.avail();
+    const res = await xfetch(UPD_API, {headers: {accept: 'application/vnd.github+json'}});
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json(), apk = (j.assets || []).find(a => /\.apk$/i.test(a.name || ''));
+    const was = this.st.ver;
+    this.st = {...this.st, at: Date.now(), ver: String(j.tag_name || '').replace(/^v/i, ''), url: apk ? apk.browser_download_url : '', size: apk ? apk.size : 0, notes: String(j.body || '').slice(0, 1500), page: j.html_url || ''};
+    if (was !== this.st.ver) this.st.later = '';
+    this.keep();
+    return this.avail();
+  },
+};
+function updBanner() {
+  const u = Upd.avail();
+  if (!u || u.later === u.ver) return '';
+  return `<div class="gbox" style="--c:var(--teal);margin:0 0 12px">${ic('download')}<span><b>${fmtN('Update auf Version {n} verfügbar', esc(u.ver))}</b> Deine Daten bleiben erhalten.<br><span class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="chip preset" style="--c:var(--teal)" id="updOpen">${ic('refresh-cw')}Jetzt aktualisieren</button><button class="chip preset" style="--c:var(--mute)" id="updLater">Später</button></span></span></div>`;
+}
+function updBody() {
+  const u = Upd.avail();
+  if (!u) return `<p class="small mute">${Upd.err ? esc(Upd.err) : fmtN('Du hast die neueste Version ({n}).', esc(Upd.mine()))}</p><button class="btn" data-close>Fertig</button>`;
+  const size = u.size ? ` (${fmt(u.size / 1048576, 1)} MB)` : '';
+  if (Upd.phase === 'load' || Upd.phase === 'install') return `<p><b>${Upd.phase === 'install' ? 'Wird an Android übergeben …' : 'Wird heruntergeladen …'}</b></p>${bar(Math.max(Upd.pct, 0) / 100, 'var(--teal)')}<p class="small mute" style="margin-top:8px">${Upd.pct >= 0 ? Upd.pct + ' %' : ''} Bitte die App solange offen lassen.</p>`;
+  if (Upd.phase === 'confirm') return `<div class="gbox" style="--c:var(--teal)">${ic('hand')}<span>Tippe im Fenster von Android auf „Aktualisieren“ oder „Installieren“. Danach schließt sich OpenReta kurz, öffne die App einfach wieder.</span></div><button class="btn ghost" style="margin-top:12px" id="updGo">${ic('rotate-ccw')}Nochmal versuchen</button>`;
+  const allowed = (() => { try { return AndroidApp.updateCanInstall(); } catch (e) { return true; } })();
+  return `<p class="small mute" style="margin-top:0">${fmtN('Installiert: {n}', esc(Upd.mine()))}. ${fmtN('Neu: {n}', esc(u.ver))}${size}.</p>
+    ${Upd.phase === 'fail' ? `<div class="gbox" style="--c:var(--pro);margin-bottom:12px">${ic('triangle-alert')}<span>${esc(Upd.err)}</span></div>` : ''}
+    ${u.notes ? `<details class="small" style="margin-bottom:12px"><summary><b>Was ist neu</b></summary><div style="white-space:pre-wrap;margin-top:6px">${esc(u.notes)}</div></details>` : ''}
+    ${allowed ? '' : `<div class="gbox" style="--c:var(--ora);margin-bottom:12px">${ic('shield-check')}<span>Android fragt einmalig, ob OpenReta Updates installieren darf. Tippe auf <b>Erlauben</b>, schalte <b>Aus dieser Quelle zulassen</b> ein und kehre dann hierher zurück.</span></div><button class="btn ghost" style="--c:var(--ora);margin-bottom:10px" id="updAllow">${ic('settings')}Erlauben</button>`}
+    <button class="btn" style="--c:var(--teal)" id="updGo" ${allowed ? '' : 'disabled'}>${ic('download')}Herunterladen und installieren</button>
+    <p class="small mute" style="margin-bottom:0">Die Datei kommt direkt von GitHub. Android installiert sie nur, wenn sie vom selben Entwickler signiert ist wie deine App. Deine Daten bleiben erhalten, eine Sicherung vorher schadet trotzdem nicht.</p>`;
+}
+function updSheet() {
+  sheet(`<h2 class="sh">${ic('refresh-cw')}App-Update</h2><div id="updBox">${updBody()}</div>`);
+  updWire();
+}
+function updRefresh() { const b = $('#updBox'); if (!b) return; b.innerHTML = updBody(); icons(); updWire(); }
+function updWire() {
+  const a = $('#updAllow'); if (a) a.onclick = () => AndroidApp.updateOpenSettings();
+  const g = $('#updGo'); if (g) g.onclick = () => { save(); Upd.phase = 'load'; Upd.pct = 0; Upd.err = ''; updRefresh(); AndroidApp.updateInstall(Upd.avail().url); };
+}
+window.__upd = (what, v) => {
+  if (what === 'progress') { Upd.phase = 'load'; Upd.pct = v; }
+  else if (what === 'install') { Upd.phase = 'install'; Upd.pct = 100; }
+  else if (what === 'confirm') Upd.phase = 'confirm';
+  else if (what === 'done') { Upd.phase = ''; toast('Update installiert'); }
+  else if (what === 'fail') { Upd.phase = 'fail'; Upd.err = {net: 'Download fehlgeschlagen. Prüfe die Internetverbindung und versuche es erneut.', aborted: 'Update abgebrochen. Du kannst es jederzeit wieder starten.', sign: 'Android hat das Update abgelehnt, weil die Signatur nicht passt. Lade die APK dann einmal von GitHub und installiere sie von Hand.', url: 'Die Download-Adresse ist ungültig.', start: 'Das Installationsfenster von Android ließ sich nicht öffnen.'}[v] || 'Android konnte das Update nicht installieren. Lade die APK notfalls von GitHub und installiere sie von Hand.'; }
+  updRefresh();
+};
+async function updAuto(force) {
+  try { const had = !!Upd.avail(); const u = await Upd.check(force); if (!!u !== had && !sheetOpen()) render(); return u; }
+  catch (e) { if (force) Upd.err = 'Keine Verbindung zu GitHub. Später nochmal versuchen.'; return null; }
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('#updOpen,#updLater,#updCheckNow');
+  if (!t) return;
+  if (t.id === 'updOpen') updSheet();
+  if (t.id === 'updLater') { Upd.st.later = Upd.st.ver; Upd.keep(); render(); }
+  if (t.id === 'updCheckNow') { t.disabled = true; Upd.err = ''; updAuto(true).then(() => { t.disabled = false; updSheet(); }); }
+});

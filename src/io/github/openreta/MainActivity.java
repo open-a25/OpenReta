@@ -166,6 +166,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (Updater.handle(this, intent, updReport())) return;
         String t = sharedFrom(intent);
         if (t != null) callJs("window.__shared && window.__shared(" + JSONObject.quote(t) + ")");
     }
@@ -308,6 +309,15 @@ public class MainActivity extends Activity {
 
     private boolean hasLocation() {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private Updater.Report updReport() {
+        return new Updater.Report() {
+            @Override
+            public void js(String code) {
+                callJs(code);
+            }
+        };
     }
 
     private void callJs(final String js) {
@@ -596,6 +606,36 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+        }
+
+        /** App-Update: Version, Erlaubnis, Einstellungen öffnen, herunterladen und installieren. */
+        @JavascriptInterface
+        public String appVersion() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean updateCanInstall() {
+            return Updater.canInstall(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void updateOpenSettings() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Updater.openInstallSettings(MainActivity.this);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void updateInstall(String url) {
+            Updater.install(MainActivity.this, url, updReport());
         }
 
         /** Netzwerkanfrage ohne Browser-Einschränkungen (CORS). Antwort kommt über window.__http. */

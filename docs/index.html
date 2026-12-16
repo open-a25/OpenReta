@@ -161,6 +161,23 @@ input.sw:checked::after{left:23px}
 .ai-item input{width:100%;border:0;background:var(--soft);border-radius:8px;padding:6px 4px;text-align:center;font-weight:800}
 .ai-item input.name{text-align:left;font-size:16px;padding:8px 10px}
 .spinner{width:42px;height:42px;border-radius:50%;border:5px solid var(--soft);border-top-color:var(--vio);animation:spin 1s linear infinite;margin:20px auto}
+.splitcard{border-radius:18px;padding:12px;margin:0 0 12px;background:color-mix(in srgb,var(--c) 9%,var(--card));border:2px solid color-mix(in srgb,var(--c) 32%,transparent)}
+.splitcard.anim{animation:sIn .42s cubic-bezier(.2,.9,.3,1.25) both}
+.splitcard .sico{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;color:#fff;background:var(--c);box-shadow:0 6px 16px -6px var(--c)}
+.splitcard.anim .sico{animation:sPop .6s .15s cubic-bezier(.2,.9,.3,1.6) both}
+.splitcard .sico svg{width:22px;height:22px}
+.srow{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:var(--card);border:2px solid var(--line)}
+.splitcard.anim .srow{animation:sIn .4s cubic-bezier(.2,.9,.3,1.2) both}
+.srow .sv{display:grid;place-items:center;width:34px;color:var(--ink)}
+.splitcard.anim .srow .sv{animation:sFill .9s .2s ease-out both}
+.srow .su{text-align:right;line-height:1}.srow .su b{font-size:26px;color:var(--c)}.srow .su small{display:block;font-weight:900;color:var(--mute);margin-top:2px}
+.sarrow{display:grid;place-items:center;color:var(--c);height:22px}.sarrow svg{width:18px;height:18px;animation:sDrop 1.4s ease-in-out infinite}
+.sbtns{display:grid;grid-template-columns:1.6fr 1fr;gap:8px;margin-top:10px}.sbtns .btn{padding:10px;min-height:44px}
+@keyframes sIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes sPop{from{transform:scale(.4) rotate(-20deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes sFill{from{clip-path:inset(100% 0 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes sDrop{0%,100%{transform:translateY(-2px);opacity:.6}50%{transform:translateY(3px);opacity:1}}
+@media (prefers-reduced-motion:reduce){.splitcard.anim,.splitcard.anim .sico,.srow,.srow .sv,.sarrow svg{animation:none}}
 @keyframes spin{to{transform:rotate(360deg)}}
 .section-title{font-weight:900;color:var(--mute);font-size:13px;text-transform:uppercase;letter-spacing:.04em;margin:18px 0 8px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:800;z-index:50;max-width:90%;text-align:center;animation:fade .2s}

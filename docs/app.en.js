@@ -370,7 +370,11 @@ const dueSub = () => { const p = activePause(); if (p) return pauseText(p); cons
 const activeVials = () => { const a = D.vials.filter(v => v.active); return CMP_KEYS.flatMap(k => a.filter(v => cmpOf(v) === k)); };
 const activeVial = () => { const a = activeVials(); return a.find(v => v.id === U.vialSel) || a[0] || null; };
 const vialFor = k => activeVials().find(v => cmpOf(v) === k) || null;
-const vialOwn = v => D.inj.filter(i => i.vial === v.id).reduce((s, i) => s + i.mg, 0);
+/* Wie viel mg eine Injektion aus einem Vial nimmt (bei aufgeteilten Injektionen aus parts) */
+const injFrom = (i, v) => i.parts ? i.parts.filter(p => p.vial === v.id).reduce((s, p) => s + p.mg, 0) : i.vial === v.id ? i.mg : 0;
+const UNIT = LANG === 'de' ? 'E' : 'U';
+const injUnits = i => i.parts ? i.parts.map(p => fmt(p.units)).join(' + ') : i.units ? fmt(i.units) : '';
+const vialOwn = v => D.inj.reduce((s, i) => s + injFrom(i, v), 0);
 const vialOuts = v => (D.outs || []).filter(o => o.vial === v.id);
 const vialUsed = v => vialOwn(v) + vialOuts(v).reduce((s, o) => s + o.mg, 0) + (v.adj || 0);
 const OUT_KINDS = {share: ["For someone else", 'users', 'var(--teal)'], waste: ["Discarded", 'trash-2', 'var(--ora)'], other: ["Other", 'circle-minus', 'var(--mute)']};
@@ -380,7 +384,7 @@ const expText = n => n === null ? '' : n < 0 ? (n === -1 ? "expired yesterday" :
 /* Verbrauch pro Woche aus dem Vial (du und andere), über die letzten 4 Wochen */
 function vialWeekly(v) {
   const since = Math.max(Date.now() - 28 * DAY, v.mixed || 0), days = Math.max((Date.now() - since) / DAY, 7);
-  const own = D.inj.filter(i => i.vial === v.id && i.d >= since).reduce((s, i) => s + i.mg, 0);
+  const own = D.inj.filter(i => i.d >= since).reduce((s, i) => s + injFrom(i, v), 0);
   const others = vialOuts(v).filter(o => o.kind === 'share' && o.d >= since).reduce((s, o) => s + o.mg, 0);
   return {own: own / days * 7, others: others / days * 7, total: (own + others) / days * 7};
 }
@@ -1097,7 +1101,7 @@ function inj() {
   </section>
   ${hist.length ? `<section class="card">
     ${head("History", 'history', 'var(--ind)', `<span class="small mute">${hist.length} entries</span>`)}
-    <div>${hist.slice(0, 50).map(i => i._k === 'skip' ? skipItem(i) : i._k === 'out' ? `<div class="item" data-outedit="${i.id}" role="button" tabindex="0">${tile(OUT_KINDS[i.kind]?.[1] || 'circle-minus', OUT_KINDS[i.kind]?.[2] || 'var(--mute)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${esc(OUT_KINDS[i.kind]?.[0] || "Withdrawal")}${i.who ? `: ${esc(i.who)}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num mute">−${fmt(i.mg, 2)} mg</b></div>` : `<div class="item" data-injedit="${i.id}" role="button" tabindex="0">${tile('syringe', multiCmp() ? CMPS[cmpOf(i)].c : 'var(--ind)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${multiCmp() ? `<b style="color:${CMPS[cmpOf(i)].c}">${CMPS[cmpOf(i)].s}</b>, ` : ''}${esc(siteLabel(i.site))}${i.units ? `, ${fmt(i.units)} E` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num">${fmt(i.mg, 2)} mg</b></div>`).join('')}</div>
+    <div>${hist.slice(0, 50).map(i => i._k === 'skip' ? skipItem(i) : i._k === 'out' ? `<div class="item" data-outedit="${i.id}" role="button" tabindex="0">${tile(OUT_KINDS[i.kind]?.[1] || 'circle-minus', OUT_KINDS[i.kind]?.[2] || 'var(--mute)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${esc(OUT_KINDS[i.kind]?.[0] || "Withdrawal")}${i.who ? `: ${esc(i.who)}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num mute">−${fmt(i.mg, 2)} mg</b></div>` : `<div class="item" data-injedit="${i.id}" role="button" tabindex="0">${tile('syringe', multiCmp() ? CMPS[cmpOf(i)].c : 'var(--ind)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${multiCmp() ? `<b style="color:${CMPS[cmpOf(i)].c}">${CMPS[cmpOf(i)].s}</b>, ` : ''}${esc(siteLabel(i.site))}${injUnits(i) ? `, ${injUnits(i)} ${UNIT}` : ''}${i.parts ? ` ${ic('split')}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num">${fmt(i.mg, 2)} mg</b></div>`).join('')}</div>
     ${cmpLegend()}<p class="small mute" style="margin-bottom:0">Tap to edit or delete.</p>
   </section>` : ''}`;
 }
@@ -1491,7 +1495,7 @@ async function exportCsv() {
   const n = v => v == null || v === '' ? '' : String(v).replace('.', ',');
   const dt = ts => `${toDateInput(ts)} ${ftime(ts)}`;
   const parts = [
-    ["Injections", ["Date", "Compound", 'mg', "units", "Site", "Note"], D.inj.map(i => [dt(i.d), CMPS[cmpOf(i)].n, n(i.mg), n(i.units), q(siteLabel(i.site)), q(i.note)])],
+    ["Injections", ["Date", "Compound", 'mg', "units", "Site", "Note"], D.inj.map(i => [dt(i.d), CMPS[cmpOf(i)].n, n(i.mg), i.parts ? q(i.parts.map(x => n(x.units)).join(' + ')) : n(i.units), q(siteLabel(i.site)), q(i.note)])],
     ["Withdrawals", ["Date", 'mg', "Type", "For", "Note"], (D.outs || []).map(o => [dt(o.d), n(o.mg), q(OUT_KINDS[o.kind]?.[0] || o.kind), q(o.who), q(o.note)])],
     ["Rest", ["Date", "Type", "Until", "Reason", "Note"], D.skips.map(o => [toDateInput(o.d), o.kind === 'pause' ? "Pause" : "Skipped", o.until ? toDateInput(o.until) : '', q(skipReason(o.reason)), q(o.note)])],
     ["Vials", ["Compound", "Mixed", 'mg', 'ml', "Use by", "Status"], D.vials.map(v => [CMPS[cmpOf(v)].n, toDateInput(v.mixed), n(v.total), n(v.water), v.exp ? toDateInput(v.exp) : '', v.active ? "active" : "finished"])],
@@ -1510,27 +1514,89 @@ async function exportCsv() {
 function siteButtons(current) {
   return `<div class="small mute" style="font-weight:900;margin:4px 0 6px">Site</div><div class="sitegrid" id="sites">${SITE_IDS.map(s => `<button type="button" aria-pressed="${s === current}" data-site="${esc(s)}">${esc(siteLabel(s))}</button>`).join('')}</div>`;
 }
-function injSheet(item) {
-  let cmp = item ? cmpOf(item) : cmpOf(activeVial() || lastInj());
+function injSheet(item, draft) {
+  let cmp = draft ? draft.cmp : item ? cmpOf(item) : cmpOf(activeVial() || lastInj());
   const li = [...D.inj].reverse().find(i => cmpOf(i) === cmp) || lastInj();
-  const sel0 = item ? siteId(item.site) : nextSite();
-  const fields = [{id: 'd', l: "Time", type: 'datetime', v: item ? item.d : Date.now()}, {id: 'mg', l: "Dose", u: 'mg', v: item ? item.mg : (li ? li.mg : D.calc.dose)}, {type: 'html', html: `<div class="card" style="padding:12px"><div class="row between"><b>Site</b><span class="chip" style="--c:var(--ind)" id="siteSel">${esc(siteLabel(sel0))}</span></div><div id="sites" data-sel="${esc(sel0)}" style="margin-top:6px">${siteMap(sel0, true)}</div><p class="small mute" style="margin:4px 0 0;text-align:center">Tap to choose. Red: used in the last 3 days.</p></div>`}, {id: 'note', l: "Note", type: 'text', v: item?.note || '', ph: 'optional'}];
-  let vialOf = item ? D.vials.find(x => x.id === item.vial) : vialFor(cmp);
-  formSheet({title: item ? "Edit injection" : "Log injection", fields, top: `${cmpChips(cmp, 'icmp')}<p class="small mute" id="unitsHint" style="margin-top:-6px"></p>`,
+  const sel0 = draft ? draft.site : item ? siteId(item.site) : nextSite();
+  const fields = [{id: 'd', l: "Time", type: 'datetime', v: draft ? draft.d : item ? item.d : Date.now()}, {id: 'mg', l: "Dose", u: 'mg', v: draft ? draft.mg : item ? item.mg : (li ? li.mg : D.calc.dose)}, {type: 'html', html: `<div class="card" style="padding:12px"><div class="row between"><b>Site</b><span class="chip" style="--c:var(--ind)" id="siteSel">${esc(siteLabel(sel0))}</span></div><div id="sites" data-sel="${esc(sel0)}" style="margin-top:6px">${siteMap(sel0, true)}</div><p class="small mute" style="margin:4px 0 0;text-align:center">Tap to choose. Red: used in the last 3 days.</p></div>`}, {id: 'note', l: "Note", type: 'text', v: draft ? draft.note : item?.note || '', ph: 'optional'}];
+  const byId = id => D.vials.find(x => x.id === id);
+  let vialOf = item ? byId(item.vial) : vialFor(cmp);
+  /* Aufteilen: der Rest aus "from", der Unterschied aus "to" */
+  let split = draft?.split ? {from: byId(draft.split.from), to: byId(draft.split.to)} : item?.parts ? {from: byId(item.parts[0].vial), to: byId(item.parts[1].vial)} : null;
+  if (split && (!split.from || !split.to)) split = null;
+  let noA = false, noB = false, shown = '';
+  const avail = v => vialLeft(v) + (item ? injFrom(item, v) : 0);
+  const share = mg => { const a = Math.min(Math.max(avail(split.from), 0), mg); return {a, b: Math.max(mg - a, 0)}; };
+  const oldRest = () => item || !vialOf ? null : D.vials.filter(o => o !== vialOf && !o.active && cmpOf(o) === cmp && vialLeft(o) > .005 && (o.finished || 0) > Date.now() - 60 * DAY && (o.mixed || 0) <= (vialOf.mixed || 0)).sort((x, y) => (y.finished || 0) - (x.finished || 0))[0] || null;
+  const curMg = () => num($('#f_mg').value) || 0;
+  const draftNow = () => ({d: readField(fields[0]) || Date.now(), mg: curMg(), site: $('#sites').dataset.sel || '', note: $('#f_note').value.trim(), cmp});
+  formSheet({title: item ? "Edit injection" : "Log injection", fields, top: `${cmpChips(cmp, 'icmp')}<div id="splitBox"></div><p class="small mute" id="unitsHint" style="margin-top:-6px"></p>`,
     onSave: x => {
       if (!x.mg || x.mg <= 0) { toast("Please enter a dose."); return false; }
       const site = $('#sites').dataset.sel || '';
-      const units = vialOf ? x.mg / conc(vialOf) * 100 : undefined;
       const c = cmp === 'reta' ? undefined : cmp;
-      if (item) Object.assign(item, {d: x.d, mg: x.mg, site, note: x.note, units, cmp: c, vial: vialOf?.id});
-      else D.inj.push({id: uid(), d: x.d, mg: x.mg, site, note: x.note, vial: vialOf?.id, units, cmp: c});
+      let rec;
+      if (split) {
+        const {a, b} = share(x.mg);
+        if (b < .0005) rec = {vial: split.from.id, units: x.mg / conc(split.from) * 100, parts: undefined};
+        else if (a < .0005) rec = {vial: split.to.id, units: x.mg / conc(split.to) * 100, parts: undefined};
+        else rec = {vial: split.to.id, units: undefined, parts: [{vial: split.from.id, mg: a, units: a / conc(split.from) * 100}, {vial: split.to.id, mg: b, units: b / conc(split.to) * 100}]};
+      } else rec = {vial: vialOf?.id, units: vialOf ? x.mg / conc(vialOf) * 100 : undefined, parts: undefined};
+      if (item) Object.assign(item, {d: x.d, mg: x.mg, site, note: x.note, cmp: c, ...rec});
+      else D.inj.push({id: uid(), d: x.d, mg: x.mg, site, note: x.note, cmp: c, ...rec});
+      if (!rec.parts) for (const k of ['parts', 'units']) if (item && item[k] === undefined) delete item[k];
+      if (split && rec.parts) {
+        const f = split.from;
+        if (f.active && vialLeft(f) <= .005 && split.to.active !== false) { f.active = false; f.finished = Date.now(); }
+        if (split.to.active) U.vialSel = split.to.id;
+      }
       sortBy('inj');
-      if (!item) { toast(`Logged. Next ${countdown(nextDue())}.`); }
+      if (!item) toast(rec.parts ? fmtN("Logged: {n}. Next {m}.", `${fmt(rec.parts[0].mg, 2)} + ${fmt(rec.parts[1].mg, 2)} mg`).replace('{m}', countdown(nextDue())) : `Logged. Next ${countdown(nextDue())}.`);
     },
     onDelete: item ? () => { D.inj = D.inj.filter(i => i !== item); } : null});
-  const upd = () => { const h = $('#unitsHint'); if (!h) return; if (!vialOf) { h.textContent = fmtN("No active {n} vial. Add one and the app deducts every dose and shows the units.", CMPS[cmp].s); return; } const mg = num($('#f_mg').value) || 0; h.textContent = `${fmt(mg / conc(vialOf) * 100)} units on the U-100 syringe (${fmt(mg / conc(vialOf), 3)} ml). Left in the vial afterwards ${fmt(Math.max(vialLeft(vialOf) - (item ? 0 : mg), 0), 2)} mg.`; };
+  const row = (v, mg, label, delay) => `<div class="srow" style="animation-delay:${delay}ms"><span class="sv">${contSVG(v, Math.max(avail(v) - mg, 0) / v.total, 20)}</span><div style="flex:1;min-width:0"><b>${label}</b><div class="small mute">${fmt(mg, 2)} mg, ${fmtN("{n} mg left after", fmt(Math.max(avail(v) - mg, 0), 2))}</div></div><div class="su"><b class="num">${fmt(mg / conc(v) * 100)}</b><small>${UNIT}</small></div></div>`;
+  const card = (key, col, icon, html) => `<div class="splitcard${shown === key ? '' : ' anim'}" style="--c:${col}">${html.replace('{ICON}', `<span class="sico">${ic(icon)}</span>`)}</div>`;
+  const upd = () => {
+    const box = $('#splitBox'), h = $('#unitsHint'); if (!box || !h) return;
+    const mg = curMg();
+    let html = '', key = '';
+    if (split) {
+      const {a, b} = share(mg);
+      key = 'split';
+      html = card(key, 'var(--teal)', 'split', `<div class="row" style="gap:10px;margin-bottom:8px">{ICON}<div style="flex:1"><b>Split across two vials</b><div class="small mute">${fmtN("One injection of {n} mg", fmt(mg, 2))}</div></div><button type="button" class="iconbtn" id="splitOff" aria-label="Don't split" style="width:36px;height:36px">${ic('x')}</button></div>
+        ${row(split.from, a, `1. ${fmtN("Old {n}", contName(split.from))}`, 60)}<div class="sarrow">${ic('arrow-down')}</div>${row(split.to, b, `2. ${fmtN("New {n}", contName(split.to))}`, 160)}
+        <p class="small mute" style="margin:8px 2px 0">Units are worked out separately, because the mix can differ between the two vials.</p>`);
+      h.textContent = '';
+    } else if (vialOf && !noA && avail(vialOf) > .005 && mg - avail(vialOf) > .005) {
+      key = 'A';
+      html = card(key, 'var(--ora)', 'flask-conical', `<div class="row" style="gap:10px;align-items:flex-start">{ICON}<div style="flex:1"><b>${fmtN("Only {n} mg left in the vial", fmt(avail(vialOf), 2))}</b><div class="small mute" style="margin-top:2px">${fmtN("Take the missing {n} mg from a new vial?", fmt(mg - avail(vialOf), 2))}</div></div></div>
+        <div class="sbtns"><button type="button" class="btn" style="--c:var(--teal)" id="splitA">${ic('split')}Split</button><button type="button" class="btn ghost" style="--c:var(--mute)" id="noA">No</button></div>`);
+      h.textContent = '';
+    } else {
+      const o = !noB && oldRest();
+      if (o) {
+        key = 'B';
+        html = card(key, 'var(--vio)', 'history', `<div class="row" style="gap:10px;align-items:flex-start">{ICON}<div style="flex:1"><b>${fmtN("{n} mg still left in the old vial", fmt(vialLeft(o), 2))}</b><div class="small mute" style="margin-top:2px">Use up this rest first and take only the difference from the new vial?</div><div class="small mute" style="margin-top:2px;opacity:.8">${fmtN("Mixed on {n}", fdate(o.mixed))}</div></div></div>
+          <div class="sbtns"><button type="button" class="btn" style="--c:var(--teal)" id="splitB" data-v="${o.id}">${ic('split')}Rest first</button><button type="button" class="btn ghost" style="--c:var(--mute)" id="emptyB" data-v="${o.id}">It's empty</button></div>`);
+      }
+      if (!vialOf) h.textContent = fmtN("No active {n} vial. Add one and the app deducts every dose and shows the units.", CMPS[cmp].s);
+      else h.textContent = `${fmt(mg / conc(vialOf) * 100)} units on the U-100 syringe (${fmt(mg / conc(vialOf), 3)} ml). Left in the vial afterwards ${fmt(Math.max(avail(vialOf) - mg, 0), 2)} mg.`;
+    }
+    if (key !== shown || key === 'split') { box.innerHTML = html; icons(); }
+    shown = key;
+  };
+  $('#splitBox').addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return;
+    Native.vibrate(15);
+    if (t.id === 'splitOff') { split = null; noA = noB = true; shown = ''; }
+    if (t.id === 'noA') noA = true;
+    if (t.id === 'splitB') split = {from: byId(t.dataset.v), to: vialOf};
+    if (t.id === 'emptyB') { const o = byId(t.dataset.v); o.adj = (o.adj || 0) + vialLeft(o); save(); noB = true; toast("Old vial marked as empty"); }
+    if (t.id === 'splitA') { const d = draftNow(), from = vialOf.id; newVialSheet(false, {cmp, from, back: () => injSheet(null, d), after: id => injSheet(null, {...d, split: {from, to: id}})}); return; }
+    upd();
+  });
   $('#f_mg').addEventListener('input', upd); upd();
-  $('#icmp').onclick = e => { const b = e.target.closest('[data-cmp]'); if (!b) return; cmp = b.dataset.cmp; document.querySelectorAll('#icmp [data-cmp]').forEach(x => x.setAttribute('aria-pressed', x.dataset.cmp === cmp)); vialOf = item && cmpOf(item) === cmp ? D.vials.find(x => x.id === item.vial) : vialFor(cmp); if (!item) { const l = [...D.inj].reverse().find(i => cmpOf(i) === cmp); if (l) $('#f_mg').value = fmt(l.mg, 3); } upd(); };
+  $('#icmp').onclick = e => { const b = e.target.closest('[data-cmp]'); if (!b) return; cmp = b.dataset.cmp; document.querySelectorAll('#icmp [data-cmp]').forEach(x => x.setAttribute('aria-pressed', x.dataset.cmp === cmp)); vialOf = item && cmpOf(item) === cmp ? byId(item.vial) : vialFor(cmp); split = null; noA = noB = false; if (!item) { const l = [...D.inj].reverse().find(i => cmpOf(i) === cmp); if (l) $('#f_mg').value = fmt(l.mg, 3); } upd(); };
   $('#sites').addEventListener('click', e => { const b = e.target.closest('[data-site]'); if (!b) return; const s = b.dataset.site; $('#sites').dataset.sel = s; $('#sites').innerHTML = siteMap(s, true); $('#siteSel').textContent = siteLabel(s); Native.vibrate(15); });
 }
 /* Dosis bewusst auslassen oder Pause eintragen */
@@ -1567,12 +1633,12 @@ function endPause() {
   confirmSheet("End break today?", "End break", () => { p.until = Date.now(); commit(); toast("Break ended. Your next injection is now due."); }, 'var(--ind)');
 }
 const cmpChips = (sel, id = 'cmpSel') => `<div class="small mute" style="font-weight:900;margin:2px 0 6px">Compound</div><div class="cchips" id="${id}">${CMP_KEYS.map(k => `<button type="button" data-cmp="${k}" aria-pressed="${k === sel}" style="--c:${CMPS[k].c}">${CMPS[k].s}</button>`).join('')}</div>`;
-function newVialSheet(addCmp) {
+function newVialSheet(addCmp, opt = {}) {
   let type = D.settings.lastCont === 'pen' ? 'pen' : 'vial';
   const act = activeVials().map(cmpOf);
-  let cmp = addCmp ? (CMP_KEYS.find(k => !act.includes(k)) || 'reta') : cmpOf(activeVial() || D.inj[D.inj.length - 1]);
+  let cmp = opt.cmp || (addCmp ? (CMP_KEYS.find(k => !act.includes(k)) || 'reta') : cmpOf(activeVial() || D.inj[D.inj.length - 1]));
   formSheet({title: "Add vial or pen", col: 'var(--vio)', fields: [{id: 'd', l: "Mixed on", type: 'date', v: Date.now()}, {id: 'mg', l: "Compound", u: 'mg', v: D.calc.vial || 10}, {id: 'ml', l: "BAC water", u: 'ml', v: D.calc.water || 2}, {id: 'units', l: "Fill volume", u: 'E', v: D.settings.penUnits || 80}, {id: 'exp', l: "Use by", type: 'date', v: Date.now() + (D.settings.vialDays || 28) * DAY}, {type: 'html', html: `<p class="small mute" style="margin-top:-4px">Enter the date from the package insert, manufacturer or pharmacy. Default: ${D.settings.vialDays || 28} days after mixing. The app reminds you 2 days before and on the day itself.</p>`}],
-    top: `${cmpChips(cmp)}<div class="row" style="gap:12px;justify-content:center;margin-bottom:8px;color:var(--ink)" id="vtypes"></div><p class="small mute" id="cmpNote" style="margin-top:-4px"></p>
+    top: `${opt.back ? `<div class="splitcard anim" style="--c:var(--teal);margin-bottom:12px"><div class="row" style="gap:10px"><span class="sico">${ic('split')}</span><div style="flex:1"><b>New vial for the rest</b><div class="small mute">After saving, you'll continue with your injection.</div></div></div><button type="button" class="chip preset" style="--c:var(--mute);margin-top:8px" id="nvBack">${ic('arrow-left')}Back to the injection</button></div>` : ''}${cmpChips(cmp)}<div class="row" style="gap:12px;justify-content:center;margin-bottom:8px;color:var(--ink)" id="vtypes"></div><p class="small mute" id="cmpNote" style="margin-top:-4px"></p>
       <div class="row" style="gap:8px;margin-bottom:10px">${[10, 20].map(m => `<button class="btn ghost" style="--c:var(--vio);padding:10px" data-vmg="${m}">${m} mg</button>`).join('')}</div>`,
     onSave: x => {
       const pen = type === 'pen', ml = pen ? (x.units || 0) / 100 : x.ml;
@@ -1584,7 +1650,9 @@ function newVialSheet(addCmp) {
       if (others && !D.settings.comboSeen) { D.settings.comboSeen = 1; setTimeout(comboSheet, 300); }
       if (x.exp > x.d) D.settings.vialDays = Math.max(1, Math.round((dayStart(x.exp) - dayStart(x.d)) / DAY));
       D.settings.lastCont = type; if (pen) D.settings.penUnits = x.units; else { D.calc.vial = x.mg; D.calc.water = x.ml; }
+      if (opt.after) setTimeout(() => opt.after(id), 60);
     }});
+  const nb = $('#nvBack'); if (nb) nb.onclick = () => { closeSheet(); opt.back(); };
   const drawTypes = () => { $('#vtypes').innerHTML = `<button class="ctype" data-vtype="vial">${vialSVG(.7, 30, cmp)}<b>Vial</b></button><button class="ctype" data-vtype="pen">${penSVG(.7, 30, cmp)}<b>Pen</b></button>`; document.querySelectorAll('[data-vtype]').forEach(b => b.onclick = () => setType(b.dataset.vtype)); };
   const setCmp = k => {
     cmp = k; document.querySelectorAll('#cmpSel [data-cmp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cmp === k));
@@ -3678,7 +3746,7 @@ function maybeCheckin() {
 const CAL_KINDS = [['inj', "Injection", 'var(--ind)'], ['w', "Weight", 'var(--teal)'], ['food', "Food", 'var(--ora)'], ['sport', "Exercise", '#e2a400'], ['ci', "Check-in", 'var(--pro)'], ['skip', "Pause", 'var(--mute)']];
 function dayEntries(ts) {
   const k = dayKey(ts), out = [];
-  for (const i of D.inj) if (dayKey(i.d) === k) out.push({t: i.d, kind: 'inj', icon: 'syringe', col: multiCmp() ? CMPS[cmpOf(i)].c : 'var(--ind)', title: multiCmp() ? `${CMPS[cmpOf(i)].s} ${fmt(i.mg, 2)} mg` : `Injection ${fmt(i.mg, 2)} mg`, sub: [siteLabel(i.site), i.units ? `${fmt(i.units)} E` : ''].filter(Boolean).join(', '), open: () => injSheet(i)});
+  for (const i of D.inj) if (dayKey(i.d) === k) out.push({t: i.d, kind: 'inj', icon: 'syringe', col: multiCmp() ? CMPS[cmpOf(i)].c : 'var(--ind)', title: multiCmp() ? `${CMPS[cmpOf(i)].s} ${fmt(i.mg, 2)} mg` : `Injection ${fmt(i.mg, 2)} mg`, sub: [siteLabel(i.site), injUnits(i) ? `${injUnits(i)} ${UNIT}` : ''].filter(Boolean).join(', '), open: () => injSheet(i)});
   for (const o of D.outs || []) if (dayKey(o.d) === k) out.push({t: o.d, kind: 'inj', icon: OUT_KINDS[o.kind]?.[1] || 'circle-minus', col: 'var(--teal)', title: `Withdrawal ${fmt(o.mg, 2)} mg`, sub: OUT_KINDS[o.kind]?.[0] + (o.who ? `: ${o.who}` : ''), open: () => outSheet(o)});
   for (const p of D.skips) if (p.kind === 'skip' ? dayKey(p.d) === k : dayStart(ts) >= dayStart(p.d) && dayStart(ts) < (p.until ? dayStart(p.until) : dayStart(Date.now()) + 1)) out.push({t: p.d, kind: 'skip', icon: 'circle-pause', col: 'var(--mute)', title: p.kind === 'skip' ? "Dose skipped on purpose" : pauseText(p), sub: [skipReason(p.reason), p.note].filter(Boolean).join(', '), open: () => skipSheet(p)});
   { const si = stepInfo(ts); if (si && si.n) out.push({t: dayStart(ts) + 86399e3, kind: 'sport', icon: 'footprints', col: '#e2a400', title: fmtN("{n} steps", fmt(si.n, 0)), sub: si.kcal && D.settings.stepsKcal !== false ? `+${fmt(si.kcal, 0)} kcal` : '', open: () => {}}); }
@@ -3861,8 +3929,8 @@ function buildReport(days, opt) {
         const curve = []; for (let t = from; t <= now; t += Math.max(DAY / 2, (now - from) / 120)) curve.push([t, level(t, k)]);
         chart(curve, multi ? col : [157, 92, 240], "Estimated amount in the body (mg)", {zero: true});
       }
-      if (multi) table(["Date", "Time", "Compound", "Dose", "units", "Site", "Note"], inj.slice().reverse().map(i => [d(i.d), ftime(i.d), CMPS[cmpOf(i)].s, `${n(i.mg, 2)} mg`, i.units ? n(i.units) : '', siteLabel(i.site), i.note || '']), [20, 12, 14, 16, 14, 26, 36]);
-      else table(["Date", "Time", "Dose", "units", "Site", "Note"], inj.slice().reverse().map(i => [d(i.d), ftime(i.d), `${n(i.mg, 2)} mg`, i.units ? n(i.units) : '', siteLabel(i.site), i.note || '']), [22, 14, 16, 16, 30, 40]);
+      if (multi) table(["Date", "Time", "Compound", "Dose", "units", "Site", "Note"], inj.slice().reverse().map(i => [d(i.d), ftime(i.d), CMPS[cmpOf(i)].s, `${n(i.mg, 2)} mg`, i.parts ? i.parts.map(x => n(x.units)).join(' + ') : i.units ? n(i.units) : '', siteLabel(i.site), i.note || '']), [20, 12, 14, 16, 14, 26, 36]);
+      else table(["Date", "Time", "Dose", "units", "Site", "Note"], inj.slice().reverse().map(i => [d(i.d), ftime(i.d), `${n(i.mg, 2)} mg`, i.parts ? i.parts.map(x => n(x.units)).join(' + ') : i.units ? n(i.units) : '', siteLabel(i.site), i.note || '']), [22, 14, 16, 16, 30, 40]);
     }
     const sk = D.skips.filter(x => (x.until || now) >= from && x.d <= now);
     if (sk.length) table(["Skipped or break", "Until", "Reason", "Note"], sk.slice().reverse().map(x => [`${d(x.d)}, ${x.kind === 'pause' ? "Pause" : "Skipped"}`, x.until ? d(x.until) : x.kind === 'pause' ? 'offen' : '', skipReason(x.reason), x.note || '']), [44, 22, 32, 40]);
@@ -3914,7 +3982,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.12';
+const APP_VERSION = '1.13';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Free, without ads, by users for users.</p>

@@ -369,7 +369,11 @@ const dueSub = () => { const p = activePause(); if (p) return pauseText(p); cons
 const activeVials = () => { const a = D.vials.filter(v => v.active); return CMP_KEYS.flatMap(k => a.filter(v => cmpOf(v) === k)); };
 const activeVial = () => { const a = activeVials(); return a.find(v => v.id === U.vialSel) || a[0] || null; };
 const vialFor = k => activeVials().find(v => cmpOf(v) === k) || null;
-const vialOwn = v => D.inj.filter(i => i.vial === v.id).reduce((s, i) => s + i.mg, 0);
+/* Wie viel mg eine Injektion aus einem Vial nimmt (bei aufgeteilten Injektionen aus parts) */
+const injFrom = (i, v) => i.parts ? i.parts.filter(p => p.vial === v.id).reduce((s, p) => s + p.mg, 0) : i.vial === v.id ? i.mg : 0;
+const UNIT = LANG === 'de' ? 'E' : 'U';
+const injUnits = i => i.parts ? i.parts.map(p => fmt(p.units)).join(' + ') : i.units ? fmt(i.units) : '';
+const vialOwn = v => D.inj.reduce((s, i) => s + injFrom(i, v), 0);
 const vialOuts = v => (D.outs || []).filter(o => o.vial === v.id);
 const vialUsed = v => vialOwn(v) + vialOuts(v).reduce((s, o) => s + o.mg, 0) + (v.adj || 0);
 const OUT_KINDS = {share: ['Für jemand anderen', 'users', 'var(--teal)'], waste: ['Verworfen', 'trash-2', 'var(--ora)'], other: ['Sonstiges', 'circle-minus', 'var(--mute)']};
@@ -379,7 +383,7 @@ const expText = n => n === null ? '' : n < 0 ? (n === -1 ? 'seit gestern abgelau
 /* Verbrauch pro Woche aus dem Vial (du und andere), über die letzten 4 Wochen */
 function vialWeekly(v) {
   const since = Math.max(Date.now() - 28 * DAY, v.mixed || 0), days = Math.max((Date.now() - since) / DAY, 7);
-  const own = D.inj.filter(i => i.vial === v.id && i.d >= since).reduce((s, i) => s + i.mg, 0);
+  const own = D.inj.filter(i => i.d >= since).reduce((s, i) => s + injFrom(i, v), 0);
   const others = vialOuts(v).filter(o => o.kind === 'share' && o.d >= since).reduce((s, o) => s + o.mg, 0);
   return {own: own / days * 7, others: others / days * 7, total: (own + others) / days * 7};
 }

@@ -137,8 +137,8 @@ function buildReport(days, opt) {
         const curve = []; for (let t = from; t <= now; t += Math.max(DAY / 2, (now - from) / 120)) curve.push([t, level(t, k)]);
         chart(curve, multi ? col : [157, 92, 240], 'Geschätzte Menge im Körper (mg)', {zero: true});
       }
-      if (multi) table(['Datum', 'Uhrzeit', 'Wirkstoff', 'Dosis', 'Einheiten', 'Stelle', 'Notiz'], inj.slice().reverse().map(i => [d(i.d), ftime(i.d), CMPS[cmpOf(i)].s, `${n(i.mg, 2)} mg`, i.units ? n(i.units) : '', siteLabel(i.site), i.note || '']), [20, 12, 14, 16, 14, 26, 36]);
-      else table(['Datum', 'Uhrzeit', 'Dosis', 'Einheiten', 'Stelle', 'Notiz'], inj.slice().reverse().map(i => [d(i.d), ftime(i.d), `${n(i.mg, 2)} mg`, i.units ? n(i.units) : '', siteLabel(i.site), i.note || '']), [22, 14, 16, 16, 30, 40]);
+      if (multi) table(['Datum', 'Uhrzeit', 'Wirkstoff', 'Dosis', 'Einheiten', 'Stelle', 'Notiz'], inj.slice().reverse().map(i => [d(i.d), ftime(i.d), CMPS[cmpOf(i)].s, `${n(i.mg, 2)} mg`, i.parts ? i.parts.map(x => n(x.units)).join(' + ') : i.units ? n(i.units) : '', siteLabel(i.site), i.note || '']), [20, 12, 14, 16, 14, 26, 36]);
+      else table(['Datum', 'Uhrzeit', 'Dosis', 'Einheiten', 'Stelle', 'Notiz'], inj.slice().reverse().map(i => [d(i.d), ftime(i.d), `${n(i.mg, 2)} mg`, i.parts ? i.parts.map(x => n(x.units)).join(' + ') : i.units ? n(i.units) : '', siteLabel(i.site), i.note || '']), [22, 14, 16, 16, 30, 40]);
     }
     const sk = D.skips.filter(x => (x.until || now) >= from && x.d <= now);
     if (sk.length) table(['Ausgelassen oder Pause', 'Bis', 'Grund', 'Notiz'], sk.slice().reverse().map(x => [`${d(x.d)}, ${x.kind === 'pause' ? 'Pause' : 'Ausgelassen'}`, x.until ? d(x.until) : x.kind === 'pause' ? 'offen' : '', skipReason(x.reason), x.note || '']), [44, 22, 32, 40]);
@@ -190,7 +190,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.12';
+const APP_VERSION = '1.13';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Kostenlos, ohne Werbung, von Nutzern für Nutzer.</p>

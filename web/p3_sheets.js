@@ -150,7 +150,7 @@ async function exportCsv() {
   const n = v => v == null || v === '' ? '' : String(v).replace('.', ',');
   const dt = ts => `${toDateInput(ts)} ${ftime(ts)}`;
   const parts = [
-    ['Injektionen', ['Datum', 'Wirkstoff', 'mg', 'Einheiten', 'Stelle', 'Notiz'], D.inj.map(i => [dt(i.d), CMPS[cmpOf(i)].n, n(i.mg), n(i.units), q(i.site), q(i.note)])],
+    ['Injektionen', ['Datum', 'Wirkstoff', 'mg', 'Einheiten', 'Stelle', 'Notiz'], D.inj.map(i => [dt(i.d), CMPS[cmpOf(i)].n, n(i.mg), n(i.units), q(siteLabel(i.site)), q(i.note)])],
     ['Entnahmen', ['Datum', 'mg', 'Art', 'Fuer', 'Notiz'], (D.outs || []).map(o => [dt(o.d), n(o.mg), q(OUT_KINDS[o.kind]?.[0] || o.kind), q(o.who), q(o.note)])],
     ['Pausen', ['Datum', 'Art', 'Bis', 'Grund', 'Notiz'], D.skips.map(o => [toDateInput(o.d), o.kind === 'pause' ? 'Pause' : 'Ausgelassen', o.until ? toDateInput(o.until) : '', q(skipReason(o.reason)), q(o.note)])],
     ['Vials', ['Wirkstoff', 'Gemischt', 'mg', 'ml', 'Haltbar bis', 'Status'], D.vials.map(v => [CMPS[cmpOf(v)].n, toDateInput(v.mixed), n(v.total), n(v.water), v.exp ? toDateInput(v.exp) : '', v.active ? 'aktiv' : 'abgeschlossen'])],
@@ -167,13 +167,13 @@ async function exportCsv() {
 
 /* Injektionen und Vial */
 function siteButtons(current) {
-  return `<div class="small mute" style="font-weight:900;margin:4px 0 6px">Stelle</div><div class="sitegrid" id="sites">${SITES.map(s => `<button type="button" aria-pressed="${s === current}" data-site="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
+  return `<div class="small mute" style="font-weight:900;margin:4px 0 6px">Stelle</div><div class="sitegrid" id="sites">${SITE_IDS.map(s => `<button type="button" aria-pressed="${s === current}" data-site="${esc(s)}">${esc(siteLabel(s))}</button>`).join('')}</div>`;
 }
 function injSheet(item) {
   let cmp = item ? cmpOf(item) : cmpOf(activeVial() || lastInj());
   const li = [...D.inj].reverse().find(i => cmpOf(i) === cmp) || lastInj();
-  const sel0 = item ? item.site : nextSite();
-  const fields = [{id: 'd', l: 'Zeitpunkt', type: 'datetime', v: item ? item.d : Date.now()}, {id: 'mg', l: 'Dosis', u: 'mg', v: item ? item.mg : (li ? li.mg : D.calc.dose)}, {type: 'html', html: `<div class="card" style="padding:12px"><div class="row between"><b>Stelle</b><span class="chip" style="--c:var(--ind)" id="siteSel">${esc(sel0)}</span></div><div id="sites" data-sel="${esc(sel0)}" style="margin-top:6px">${siteMap(sel0, true)}</div><p class="small mute" style="margin:4px 0 0;text-align:center">Antippen zum Wählen. Rot: in den letzten 3 Tagen benutzt.</p></div>`}, {id: 'note', l: 'Notiz', type: 'text', v: item?.note || '', ph: 'optional'}];
+  const sel0 = item ? siteId(item.site) : nextSite();
+  const fields = [{id: 'd', l: 'Zeitpunkt', type: 'datetime', v: item ? item.d : Date.now()}, {id: 'mg', l: 'Dosis', u: 'mg', v: item ? item.mg : (li ? li.mg : D.calc.dose)}, {type: 'html', html: `<div class="card" style="padding:12px"><div class="row between"><b>Stelle</b><span class="chip" style="--c:var(--ind)" id="siteSel">${esc(siteLabel(sel0))}</span></div><div id="sites" data-sel="${esc(sel0)}" style="margin-top:6px">${siteMap(sel0, true)}</div><p class="small mute" style="margin:4px 0 0;text-align:center">Antippen zum Wählen. Rot: in den letzten 3 Tagen benutzt.</p></div>`}, {id: 'note', l: 'Notiz', type: 'text', v: item?.note || '', ph: 'optional'}];
   let vialOf = item ? D.vials.find(x => x.id === item.vial) : vialFor(cmp);
   formSheet({title: item ? 'Injektion ändern' : 'Injektion eintragen', fields, top: `${cmpChips(cmp, 'icmp')}<p class="small mute" id="unitsHint" style="margin-top:-6px"></p>`,
     onSave: x => {
@@ -190,7 +190,7 @@ function injSheet(item) {
   const upd = () => { const h = $('#unitsHint'); if (!h) return; if (!vialOf) { h.textContent = fmtN('Kein aktives {n}-Vial. Leg eins an, dann zieht die App jede Dosis ab und zeigt die Einheiten.', CMPS[cmp].s); return; } const mg = num($('#f_mg').value) || 0; h.textContent = `${fmt(mg / conc(vialOf) * 100)} Einheiten auf der U-100-Spritze (${fmt(mg / conc(vialOf), 3)} ml). Im Vial danach ${fmt(Math.max(vialLeft(vialOf) - (item ? 0 : mg), 0), 2)} mg.`; };
   $('#f_mg').addEventListener('input', upd); upd();
   $('#icmp').onclick = e => { const b = e.target.closest('[data-cmp]'); if (!b) return; cmp = b.dataset.cmp; document.querySelectorAll('#icmp [data-cmp]').forEach(x => x.setAttribute('aria-pressed', x.dataset.cmp === cmp)); vialOf = item && cmpOf(item) === cmp ? D.vials.find(x => x.id === item.vial) : vialFor(cmp); if (!item) { const l = [...D.inj].reverse().find(i => cmpOf(i) === cmp); if (l) $('#f_mg').value = fmt(l.mg, 3); } upd(); };
-  $('#sites').addEventListener('click', e => { const b = e.target.closest('[data-site]'); if (!b) return; const s = b.dataset.site; $('#sites').dataset.sel = s; $('#sites').innerHTML = siteMap(s, true); $('#siteSel').textContent = s; Native.vibrate(15); });
+  $('#sites').addEventListener('click', e => { const b = e.target.closest('[data-site]'); if (!b) return; const s = b.dataset.site; $('#sites').dataset.sel = s; $('#sites').innerHTML = siteMap(s, true); $('#siteSel').textContent = siteLabel(s); Native.vibrate(15); });
 }
 /* Dosis bewusst auslassen oder Pause eintragen */
 function skipSheet(item) {

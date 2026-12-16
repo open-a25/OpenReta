@@ -159,7 +159,7 @@ function inj() {
   </section>
   ${hist.length ? `<section class="card">
     ${head('Verlauf', 'history', 'var(--ind)', `<span class="small mute">${hist.length} Einträge</span>`)}
-    <div>${hist.slice(0, 50).map(i => i._k === 'skip' ? skipItem(i) : i._k === 'out' ? `<div class="item" data-outedit="${i.id}" role="button" tabindex="0">${tile(OUT_KINDS[i.kind]?.[1] || 'circle-minus', OUT_KINDS[i.kind]?.[2] || 'var(--mute)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${esc(OUT_KINDS[i.kind]?.[0] || 'Entnahme')}${i.who ? `: ${esc(i.who)}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num mute">−${fmt(i.mg, 2)} mg</b></div>` : `<div class="item" data-injedit="${i.id}" role="button" tabindex="0">${tile('syringe', multiCmp() ? CMPS[cmpOf(i)].c : 'var(--ind)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${multiCmp() ? `<b style="color:${CMPS[cmpOf(i)].c}">${CMPS[cmpOf(i)].s}</b>, ` : ''}${esc(i.site || '')}${i.units ? `, ${fmt(i.units)} E` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num">${fmt(i.mg, 2)} mg</b></div>`).join('')}</div>
+    <div>${hist.slice(0, 50).map(i => i._k === 'skip' ? skipItem(i) : i._k === 'out' ? `<div class="item" data-outedit="${i.id}" role="button" tabindex="0">${tile(OUT_KINDS[i.kind]?.[1] || 'circle-minus', OUT_KINDS[i.kind]?.[2] || 'var(--mute)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${esc(OUT_KINDS[i.kind]?.[0] || 'Entnahme')}${i.who ? `: ${esc(i.who)}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num mute">−${fmt(i.mg, 2)} mg</b></div>` : `<div class="item" data-injedit="${i.id}" role="button" tabindex="0">${tile('syringe', multiCmp() ? CMPS[cmpOf(i)].c : 'var(--ind)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${multiCmp() ? `<b style="color:${CMPS[cmpOf(i)].c}">${CMPS[cmpOf(i)].s}</b>, ` : ''}${esc(siteLabel(i.site))}${i.units ? `, ${fmt(i.units)} E` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num">${fmt(i.mg, 2)} mg</b></div>`).join('')}</div>
     ${cmpLegend()}<p class="small mute" style="margin-bottom:0">Antippen zum Ändern oder Löschen.</p>
   </section>` : ''}`;
 }
@@ -281,17 +281,16 @@ function runView() {
       <div class="two" style="gap:10px;margin-top:10px"><button class="btn ghost" style="--c:var(--teal)" id="addRun">${ic('pencil')}Manuell</button><button class="btn ghost" style="--c:var(--teal)" id="addTread">${ic('move-up-right')}Laufband</button></div>
       <p class="small mute" style="margin:8px 0 0">Misst Strecke, Tempo, Kilometerzeiten, Höhenmeter und Steigung. Die Kalorien rechnen Tempo und Steigung mit ein.</p>
     </section>
-    <section class="card">${head('Diese Woche', 'chart-column', 'var(--ind)')}
-      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${[[fmt(kmWeek, 1), 'km'], [fmt(minWeek, 0), 'min'], [fmt(kcalWeek, 0), 'kcal'], [fmt(gainWeek, 0), 'Hm']].map(t => `<div style="background:var(--soft);border-radius:12px;padding:8px 4px;text-align:center"><b class="num" style="font-size:19px">${t[0]}</b><div class="small mute">${t[1]}</div></div>`).join('')}</div>
-      ${runWeeks()}
-      ${lastMin ? `<p class="small mute" style="margin-bottom:0">Steigere die Laufzeit pro Woche um höchstens etwa 10 %: diese Woche bis ca. ${fmt(lastMin * 1.1, 0)} min.</p>` : ''}
-    </section>
+    ${runOverview()}
+    ${lastMin ? `<p class="small mute" style="margin:-4px 4px 12px">${fmtN('Steigere die Laufzeit pro Woche um höchstens etwa 10 %: diese Woche bis ca. {n} min.', fmt(lastMin * 1.1, 0))}</p>` : ''}
+    ${runGoals()}
     <section class="card">${head('Laufplan diese Woche', 'list-checks', 'var(--teal)')}
       <b>${Math.min(week.length, target)} von ${target} Läufen erledigt</b>
       ${Array.from({length: target}, (_, i) => { const done = i < week.length; return `<div class="goal" style="--c:var(--teal)"><span class="dot ${done ? 'ok' : ''}">${ic(done ? 'check' : 'footprints')}</span><div style="flex:1"><div class="row between"><b>Lauf ${i + 1}</b><span class="num">${mins} min</span></div><div class="small mute">${i === target - 1 && target > 2 ? 'Etwas zügiger, Zone 3 für 10 bis 15 min.' : 'Locker, du kannst dich dabei unterhalten.'}</div>${max ? `<div class="small" style="color:var(--teal);font-weight:900">Zone 2: ${Math.round(max * .6)} bis ${Math.round(max * .7)} bpm</div>` : ''}</div></div>`; }).join('')}
     </section>
     ${runRecords(runs)}
-    ${runs.length ? `<section class="card">${head('Letzte Läufe', 'history', 'var(--teal)')}${runs.slice(-12).reverse().map(r => `<div class="item" data-run="${r.id}" role="button" tabindex="0">${r.r && r.r.length > 1 ? routeSVG(r.r, 44, true) : tile(r.tread ? 'move-up-right' : 'footprints', 'var(--teal)')}<div style="flex:1;min-width:0"><b>${fdate(r.d)}${r.tread ? ', Laufband' : ''}</b><div class="small mute">${durStr(r.sec || r.min * 60)}${r.km ? `, ${paceStr((r.sec || r.min * 60) / r.km)} /km` : ''}${r.gain ? `, ↑ ${fmt(r.gain, 0)} m` : r.incline ? `, ${fmt(r.incline, 1)} % Steigung` : ''}, ${fmt(burned(r), 0)} kcal</div></div><b class="num">${fmt(r.km, 2)} km</b></div>`).join('')}</section>` : ''}
+    ${runProgress()}
+    ${runs.length ? `<section class="card">${head('Letzte Läufe', 'history', 'var(--teal)', runs.length > 8 ? `<button class="chip preset" style="--c:var(--teal)" id="runAll">${ic('list')}Alle ${runs.length}</button>` : '')}${runs.slice(-8).reverse().map(runItem).join('')}</section>` : ''}
     <section class="card">${head('Deine Pulszonen', 'heart-pulse', 'var(--pro)')}
       ${max ? zones.map(z => `<div class="row" style="margin:8px 0"><b style="width:62px">Zone ${z[0]}</b><div style="flex:1">${bar(z[2], z[0] === 2 ? 'var(--teal)' : 'var(--pro)')}<div class="small mute">${z[3]}</div></div><b class="num small">${Math.round(max * z[1])} bis ${Math.round(max * z[2])}</b></div>`).join('') + `<p class="small mute" style="margin-bottom:0">Geschätzt aus deinem Alter (Maximalpuls etwa ${max}).</p>` : '<p class="small mute" style="margin:0">Trag dein Geburtsjahr in den Einstellungen ein, dann werden deine Zonen berechnet.</p>'}
     </section>`;

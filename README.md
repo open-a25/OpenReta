@@ -23,7 +23,7 @@ Updates on Android: download the new APK and install it over the old one, your d
 - **Compounds:** Retatrutide, Tirzepatide, Semaglutide, each with its own colour, curve and half-life
 - **Reta calculator:** BAC water and units on a U-100 syringe
 - **Food:** photo, barcode (Open Food Facts), chat, or paste an answer from any AI (ChatGPT, Claude …), macros and protein goal
-- **Training:** strength plans by muscle group with starting weights and progression, "machine taken" with alternatives, GPS running with elevation, other sports, steps from Health
+- **Training:** strength plans by muscle group with starting weights and progression, "machine taken" with alternatives, GPS running with elevation, optional map (OpenStreetMap), running goals, weekly/monthly/yearly stats and progress charts, other sports, steps from Health
 - **Body:** weight, body fat, muscle, circumferences, BMI, weight-loss pace with lean-mass warning, monthly progress photos
 - **Daily check-in** with symptoms and streak, calendar, beginner's guide with animations
 - **Progress report as PDF** to take to your doctor, CSV export, backup to Google Drive or iCloud Drive
@@ -34,7 +34,7 @@ AI features (food photo, chat) are optional and use **your own** API key, which 
 
 ## Privacy
 
-There is no OpenReta server. Data is stored only on your device (Android app) or in your browser (web app). Only if you use them: your own API key sends text or photos to Google (Gemini), OpenAI or Anthropic (Claude), barcode lookups go to Open Food Facts, cloud backup writes a file to your own Google Drive or iCloud Drive.
+There is no OpenReta server. Data is stored only on your device (Android app) or in your browser (web app). Only if you use them: your own API key sends text or photos to Google (Gemini), OpenAI or Anthropic (Claude), barcode lookups go to Open Food Facts, the optional run map loads tiles from OpenStreetMap, cloud backup writes a file to your own Google Drive or iCloud Drive.
 
 In the web app, data lives in the browser. Back up regularly (Settings, Back up) and add the app to your home screen, otherwise some browsers may clear it.
 
@@ -95,7 +95,7 @@ Kein Konto, kein Server, keine Werbung, kein Tracking. Alles bleibt auf deinem G
 
 ## Datenschutz
 
-Es gibt keinen OpenReta-Server. Die Daten liegen nur auf deinem Gerät bzw. in deinem Browser. Nur wenn du es nutzt: Dein eigener API-Schlüssel schickt Text oder Fotos an Google (Gemini, kostenlos bis zu einem Tageslimit), OpenAI oder Anthropic (Claude), die Barcode-Suche fragt Open Food Facts, die Cloud-Sicherung legt eine Datei in deinem eigenen Google Drive oder iCloud Drive ab.
+Es gibt keinen OpenReta-Server. Die Daten liegen nur auf deinem Gerät bzw. in deinem Browser. Nur wenn du es nutzt: Dein eigener API-Schlüssel schickt Text oder Fotos an Google (Gemini, kostenlos bis zu einem Tageslimit), OpenAI oder Anthropic (Claude), die Barcode-Suche fragt Open Food Facts, die optionale Laufkarte lädt Kartenbilder von OpenStreetMap, die Cloud-Sicherung legt eine Datei in deinem eigenen Google Drive oder iCloud Drive ab.
 
 ## Mitmachen
 

@@ -11,6 +11,19 @@ const fdate = ts => new Date(ts).toLocaleDateString(LOC, {weekday: 'short', day:
 const ftime = ts => new Date(ts).toLocaleTimeString(LOC, {hour: '2-digit', minute: '2-digit'});
 const ic = (n, c) => `<i data-lucide="${n}"${c ? ` style="color:${c}"` : ''}></i>`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+/* Spritzstellen werden als feste Kennung gespeichert (bl, br …), nicht als angezeigter Text.
+   So bleibt die Zuordnung auch nach einem Sprachwechsel eindeutig. SITES sind nur die Anzeigenamen. */
+const SITE_IDS = ['bl', 'br', 'tl', 'tr', 'al', 'ar'];
+const SITES = ['Bauch links', 'Bauch rechts', 'Oberschenkel links', 'Oberschenkel rechts', 'Arm links', 'Arm rechts'];
+const SITE_ALIAS = [['bauchlinks', 'bellyleft', 'abdomenleft'], ['bauchrechts', 'bellyright', 'abdomenright'], ['oberschenkellinks', 'thighleft', 'leftthigh'], ['oberschenkelrechts', 'thighright', 'rightthigh'], ['armlinks', 'armleft', 'leftarm', 'oberarmlinks'], ['armrechts', 'armright', 'rightarm', 'oberarmrechts']];
+const siteKey = v => String(v || '').toLowerCase().replace(/[^a-zäöüß]/g, '');
+const siteId = v => {
+  if (!v) return '';
+  if (SITE_IDS.includes(v)) return v;
+  const k = siteKey(v), i = SITE_ALIAS.findIndex((a, j) => a.includes(k) || siteKey(SITES[j]) === k);
+  return i >= 0 ? SITE_IDS[i] : String(v);
+};
+const siteLabel = v => { const i = SITE_IDS.indexOf(v); return i >= 0 ? SITES[i] : String(v || ''); };
 const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? null : n; };
 const dayStart = ts => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -88,6 +101,7 @@ function normalize(x) {
     d[k] = (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && x[k] && typeof x[k] === 'object') ? {...d[k], ...x[k]} : x[k];
   }
   for (const k of ['inj', 'vials', 'outs', 'weights', 'foods', 'favs', 'workouts', 'photos', 'checks', 'skips']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const i of d.inj) { if (i.site) i.site = siteId(i.site); if (!i.id) i.id = uid(); }
   for (const k of ['inj', 'outs', 'weights', 'foods', 'workouts', 'checks', 'skips']) d[k].sort((a, b) => a.d - b.d);
   return d;
 }
@@ -371,8 +385,8 @@ function vialWeekly(v) {
 }
 const vialLeft = v => Math.max(v.total - vialUsed(v), 0);
 const conc = v => v.total / v.water;
-const SITES = ['Bauch links', 'Bauch rechts', 'Oberschenkel links', 'Oberschenkel rechts', 'Arm links', 'Arm rechts'];
-const nextSite = () => { const l = lastInj(); const i = l ? SITES.indexOf(l.site) : -1; return SITES[(i + 1) % SITES.length]; };
+/* Nächste Stelle im Wechsel, ausgehend von der zuletzt gespritzten Stelle (Injektionen ohne Stelle zählen nicht) */
+const nextSite = () => { const l = [...D.inj].reverse().find(i => i.d <= Date.now() + DAY && SITE_IDS.includes(i.site)); const i = l ? SITE_IDS.indexOf(l.site) : -1; return SITE_IDS[(i + 1) % SITE_IDS.length]; };
 let reminderKey = '';
 function syncReminder() {
   const due = nextDue(), on = D.settings.remind && due;
@@ -382,7 +396,7 @@ function syncReminder() {
   if (!on) { Native.cancel(1); return; }
   const l = lastInj();
   if (activePause() || !l) Native.schedule(1, due, 'Pause endet', 'Heute endet deine eingetragene Pause. Trag die nächste Injektion ein, wenn du weitermachst, oder verlängere die Pause.');
-  else Native.schedule(1, due, 'Injektion fällig', `Heute ist deine nächste Injektion dran. Zuletzt ${fmt(l.mg, 2)} mg, ${l.site || 'Stelle frei'}.`);
+  else Native.schedule(1, due, 'Injektion fällig', `Heute ist deine nächste Injektion dran. Zuletzt ${fmt(l.mg, 2)} mg, ${siteLabel(l.site) || 'Stelle frei'}.`);
 }
 /* Erinnerung an das Haltbarkeitsdatum des aktiven Vials: 2 Tage vorher und am Tag selbst */
 let expKey = '';

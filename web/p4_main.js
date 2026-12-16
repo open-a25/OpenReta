@@ -42,7 +42,7 @@ function tick() {
 
 document.addEventListener('click', e => {
   if (e.target.closest('#overlay')) return;
-  const el = e.target.closest('[data-opt],[data-pick],[data-preset],[data-tab],[data-sub],[data-ex],[data-day],[data-metric],[data-vial],[data-water],[data-ck],[data-badge],[data-add],[data-injedit],[data-wedit],[data-fedit],[data-fday],[data-swap],[data-addset],[data-delset],[data-prog],[data-wk],[data-run],[data-posegal],[data-outedit],[data-skipedit],[data-busy],[data-unskip],[data-vsel],[data-act],[data-aedit],[data-cicard],[data-pmonth],button[id]');
+  const el = e.target.closest('[data-opt],[data-pick],[data-preset],[data-tab],[data-sub],[data-ex],[data-day],[data-metric],[data-vial],[data-water],[data-ck],[data-badge],[data-add],[data-injedit],[data-wedit],[data-fedit],[data-fday],[data-swap],[data-addset],[data-delset],[data-prog],[data-wk],[data-run],[data-posegal],[data-outedit],[data-skipedit],[data-runper],[data-busy],[data-unskip],[data-vsel],[data-act],[data-aedit],[data-cicard],[data-pmonth],button[id]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) { if (D.session) return; U.tab = d.tab; render(); $('#screen').scrollTop = 0; return; }
@@ -72,6 +72,7 @@ document.addEventListener('click', e => {
   if (d.unskip) { D.session.ex[+d.unskip].skipped = false; commit(); return; }
   if (d.posegal) { poseGallery(d.posegal); return; }
   if (d.vsel) { U.vialSel = d.vsel; render(); return; }
+  if (d.runper) { U.runPer = d.runper; render(); return; }
   if (d.skipedit) { const it = D.skips.find(x => x.id === d.skipedit); if (it) skipSheet(it); return; }
   if (d.outedit) { const it = (D.outs || []).find(x => x.id === d.outedit); if (it) outSheet(it); return; }
   if (d.addset) { const ex = D.session.ex[+d.addset], last = ex.sets[ex.sets.length - 1]; ex.sets.push({w: last.w, r: last.r, done: false}); commit(); return; }
@@ -106,6 +107,8 @@ document.addEventListener('click', e => {
     case 'addRun': return runSheet(null);
     case 'addTread': return runSheet(null, true);
     case 'runGo': return runGo();
+    case 'runGoalsEdit': return runGoalsSheet();
+    case 'runAll': return runHistorySheet();
     case 'actChat': return actChatSheet();
     case 'guideBtn': return guideSheet();
     case 'calBtn': return calendarSheet();

@@ -116,10 +116,12 @@ const RunGPS = {
       s.acc = p.coords.accuracy; s.err = '';
       if (!s.active || s.paused) return;
       this.pts.push([p.timestamp || Date.now(), p.coords.latitude, p.coords.longitude, p.coords.altitude, p.coords.accuracy, s.seg || 0]);
-      if (this.pts.length % 10 === 0) this.webSave();
+      /* Spätestens alle 3 Sekunden sichern, damit beim Schließen kaum etwas verloren geht */
+      if (!this.savedAt || Date.now() - this.savedAt > 3000) { this.savedAt = Date.now(); this.webSave(); }
     }, e => { if (this.st) this.st.err = e.code === 1 ? 'denied' : 'unavailable'; }, {enableHighAccuracy: true, maximumAge: 0, timeout: 30000});
   },
   webUnwatch() { if (this.watch != null) navigator.geolocation.clearWatch(this.watch); this.watch = null; try { this.wake?.release(); } catch (e) {} this.wake = null; },
+  total() { const s = this.st; if (!s || !s.start) return 0; return Math.max((s.active ? Date.now() : s.stoppedAt || Date.now()) - s.start, 0); },
   moving() { const s = this.st; if (!s || !s.start) return 0; const now = Date.now(), end = s.active ? now : s.stoppedAt || now; return Math.max(end - s.start - (s.pausedMs || 0) - (s.paused ? now - s.pausedAt : 0), 0); },
   has() { return !!(this.st && this.st.start && (this.st.active || this.pts.length || this.st.stoppedAt)); }
 };
@@ -145,9 +147,9 @@ function runLive() {
   el.innerHTML = `<div class="rl-top"><button class="round" id="rlMin" aria-label="Verkleinern">${ic('chevron-down')}</button><span id="rlGps" class="chip" style="--c:var(--mute)">${ic('satellite')}GPS</span><button class="round" id="rlVoice" aria-label="Ansage" aria-pressed="${voice}">${ic(voice ? 'volume-2' : 'volume-x')}</button></div>
     <div style="text-align:center;margin:6px 0 2px"><div class="small mute" style="font-weight:900">KILOMETER</div><div class="num" id="rlKm" style="font-size:76px;font-weight:900;line-height:1">0,00</div></div>
     <div class="rl-grid">
-      <div><span>Zeit</span><b id="rlTime">0:00</b></div><div><span>Tempo jetzt</span><b id="rlPace">–:–</b></div>
-      <div><span>Ø Tempo</span><b id="rlAvg">–:–</b></div><div><span>Kalorien</span><b id="rlKcal" style="color:var(--ora)">0</b></div>
-      <div><span>Höhenmeter ↑</span><b id="rlGain">0 m</b></div><div><span>Steigung</span><b id="rlGrade">–</b></div>
+      <div><span>Aktive Zeit</span><b id="rlTime">0:00</b></div><div><span>Gesamtzeit</span><b id="rlTotal" style="color:var(--mute)">0:00</b></div>
+      <div><span>Tempo jetzt</span><b id="rlPace">–:–</b></div><div><span>Ø Tempo</span><b id="rlAvg">–:–</b></div>
+      <div><span>Kalorien</span><b id="rlKcal" style="color:var(--ora)">0</b></div><div><span>Höhenmeter ↑</span><b id="rlGain">0 m</b><small id="rlGrade" class="small mute"></small></div>
     </div>
     <div id="rlRoute" class="card" style="padding:8px;margin:12px 0"></div>
     <div id="rlSplits"></div>
@@ -174,8 +176,8 @@ function runTick(force) {
   pill?.remove();
   const set = (id, v) => { const e = $('#' + id); if (e && e.textContent !== v) e.textContent = v; };
   set('rlKm', (c.dist / 1000).toLocaleString(LOC, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-  set('rlTime', durStr(mv)); set('rlPace', st.paused ? 'Pause' : paceStr(c.pace)); set('rlAvg', c.dist > 50 ? paceStr(mv / (c.dist / 1000)) : '–:–');
-  set('rlKcal', fmt(c.kcal, 0)); set('rlGain', fmt(c.gain, 0) + ' m'); set('rlGrade', c.grade == null ? '–' : `${c.grade > 0 ? '+' : ''}${fmt(c.grade, 1)} %`);
+  set('rlTime', durStr(mv)); set('rlTotal', durStr(RunGPS.total() / 1000)); set('rlPace', st.paused ? 'Pause' : paceStr(c.pace)); set('rlAvg', c.dist > 50 ? paceStr(mv / (c.dist / 1000)) : '–:–');
+  set('rlKcal', fmt(c.kcal, 0)); set('rlGain', fmt(c.gain, 0) + ' m'); set('rlGrade', c.grade == null ? '' : `Steigung ${c.grade > 0 ? '+' : ''}${fmt(c.grade, 1)} %`);
   const acc = st.acc, gps = $('#rlGps');
   if (gps) { const [t, col] = st.err === 'denied' ? ['Standort gesperrt', 'var(--pro)'] : acc == null || acc < 0 ? ['GPS sucht …', 'var(--ora)'] : acc > 30 ? [`GPS schwach (±${Math.round(acc)} m)`, 'var(--ora)'] : [`GPS gut (±${Math.round(acc)} m)`, 'var(--teal)']; if (gps.dataset.t !== t) { gps.dataset.t = t; gps.style.setProperty('--c', col); gps.innerHTML = ic('satellite') + esc(t); icons(); } }
   const key = st.paused ? 'p' : 'r';
@@ -200,16 +202,8 @@ function runTick(force) {
 }
 
 /* Strecke ohne Kartenhintergrund, eingefärbt nach Tempo */
-function routeSVG(series, h = 180, small = false) {
-  const pts = series.filter(p => p[2] != null);
-  if (pts.length < 2) return '';
-  const lat0 = pts.reduce((s, p) => s + p[2], 0) / pts.length, kx = Math.cos(lat0 * Math.PI / 180);
-  const xs = pts.map(p => p[3] * kx), ys = pts.map(p => -p[2]);
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-  const W = small ? h : 320, pad = small ? 4 : 14, span = Math.max(maxX - minX, maxY - minY, 1e-6);
-  const sc = Math.min((W - 2 * pad) / (maxX - minX || span), (h - 2 * pad) / (maxY - minY || span));
-  const ox = (W - (maxX - minX) * sc) / 2, oy = (h - (maxY - minY) * sc) / 2;
-  const P = i => [(xs[i] - minX) * sc + ox, (ys[i] - minY) * sc + oy];
+/* Linienstücke der Strecke, eingefärbt nach Tempo im Vergleich zum Median */
+function routePaths(pts, P) {
   const paces = [];
   for (let i = 1; i < pts.length; i++) { const dd = pts[i][1] - pts[i - 1][1], dt = pts[i][0] - pts[i - 1][0]; paces.push(dd > 0 ? dt / dd : null); }
   const sorted = paces.filter(x => x).sort((a, b) => a - b), med = sorted[Math.floor(sorted.length / 2)] || 1;
@@ -221,6 +215,19 @@ function routeSVG(series, h = 180, small = false) {
     d += `L${x1.toFixed(1)},${y1.toFixed(1)}`;
   }
   if (d) paths += `<path d="${d}" stroke="${cur}"/>`;
+  return paths;
+}
+function routeSVG(series, h = 180, small = false) {
+  const pts = series.filter(p => p[2] != null);
+  if (pts.length < 2) return '';
+  const lat0 = pts.reduce((s, p) => s + p[2], 0) / pts.length, kx = Math.cos(lat0 * Math.PI / 180);
+  const xs = pts.map(p => p[3] * kx), ys = pts.map(p => -p[2]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const W = small ? h : 320, pad = small ? 4 : 14, span = Math.max(maxX - minX, maxY - minY, 1e-6);
+  const sc = Math.min((W - 2 * pad) / (maxX - minX || span), (h - 2 * pad) / (maxY - minY || span));
+  const ox = (W - (maxX - minX) * sc) / 2, oy = (h - (maxY - minY) * sc) / 2;
+  const P = i => [(xs[i] - minX) * sc + ox, (ys[i] - minY) * sc + oy];
+  const paths = routePaths(pts, P);
   const [sx, sy] = P(0), [ex, ey] = P(pts.length - 1);
   return `<svg viewBox="0 0 ${W} ${h}" style="width:${small ? h + 'px' : '100%'};height:${h}px;display:block;flex:none" role="img" aria-label="Laufstrecke">
     ${small ? `<rect width="${W}" height="${h}" rx="10" fill="var(--soft)"/>` : `<defs><pattern id="rg" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="var(--line)" stroke-width="1"/></pattern></defs><rect width="${W}" height="${h}" rx="12" fill="url(#rg)"/>`}
@@ -228,6 +235,46 @@ function routeSVG(series, h = 180, small = false) {
     <circle cx="${sx}" cy="${sy}" r="${small ? 3 : 6}" fill="var(--teal)" stroke="var(--card)" stroke-width="2"/><circle cx="${ex}" cy="${ey}" r="${small ? 3 : 6}" fill="var(--pro)" stroke="var(--card)" stroke-width="2"/>
   </svg>`;
 }
+/* Strecke auf einer OpenStreetMap-Karte (nur wenn eingeschaltet, weil dafür Kartenkacheln geladen werden) */
+const mercX = (lo, z) => (lo + 180) / 360 * 256 * 2 ** z;
+const mercY = (la, z) => { const r = la * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 256 * 2 ** z; };
+function routeMap(series, h = 220) {
+  const pts = series.filter(p => p[2] != null);
+  if (pts.length < 2) return '';
+  const W = 320, pad = 22;
+  let z = 18, minX, maxX, minY, maxY;
+  for (; z > 2; z--) {
+    const xs = pts.map(p => mercX(p[3], z)), ys = pts.map(p => mercY(p[2], z));
+    minX = Math.min(...xs); maxX = Math.max(...xs); minY = Math.min(...ys); maxY = Math.max(...ys);
+    if (maxX - minX <= W - 2 * pad && maxY - minY <= h - 2 * pad) break;
+  }
+  const ox = (minX + maxX) / 2 - W / 2, oy = (minY + maxY) / 2 - h / 2, n = 2 ** z;
+  const P = i => [mercX(pts[i][3], z) - ox, mercY(pts[i][2], z) - oy];
+  let tiles = '';
+  for (let tx = Math.floor(ox / 256); tx <= Math.floor((ox + W) / 256); tx++) for (let ty = Math.floor(oy / 256); ty <= Math.floor((oy + h) / 256); ty++) {
+    if (ty < 0 || ty >= n) continue;
+    tiles += `<image href="https://tile.openstreetmap.org/${z}/${((tx % n) + n) % n}/${ty}.png" x="${(tx * 256 - ox).toFixed(1)}" y="${(ty * 256 - oy).toFixed(1)}" width="256" height="256"/>`;
+  }
+  const [sx, sy] = P(0), [ex, ey] = P(pts.length - 1);
+  return `<svg viewBox="0 0 ${W} ${h}" style="width:100%;height:auto;display:block;border-radius:12px;background:var(--soft)" role="img" aria-label="Laufstrecke auf der Karte">
+    <defs><clipPath id="mapclip"><rect width="${W}" height="${h}" rx="12"/></clipPath></defs><g clip-path="url(#mapclip)">${tiles}
+    <g fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">${routePaths(pts, P)}</g>
+    <circle cx="${sx}" cy="${sy}" r="6" fill="var(--teal)" stroke="#fff" stroke-width="2"/><circle cx="${ex}" cy="${ey}" r="6" fill="var(--pro)" stroke="#fff" stroke-width="2"/>
+    <rect x="${W - 112}" y="${h - 15}" width="112" height="15" fill="#fff" fill-opacity=".8"/><text x="${W - 4}" y="${h - 4}" text-anchor="end" font-size="9" fill="#333">© OpenStreetMap-Mitwirkende</text></g></svg>`;
+}
+/* Strecke mit Umschalter: einfache Linie oder Karte */
+function routeBox(series) {
+  const map = !!D.settings.runMap;
+  return `<div class="card" style="padding:8px;margin-top:12px"><div class="row between" style="margin:0 0 6px"><b class="small" style="padding-left:4px">Strecke</b><button class="chip preset" style="--c:var(--ind)" data-runmap="1">${ic(map ? 'route' : 'map')}${map ? 'Ohne Karte' : 'Karte zeigen'}</button></div><div class="rbox" data-series='${esc(JSON.stringify(series.filter(p => p[2] != null).map(p => [Math.round(p[0]), Math.round(p[1]), p[2], p[3]])))}'>${map ? routeMap(series) : routeSVG(series, 190)}</div>${routeLegend()}${map ? '' : '<p class="small mute" style="margin:6px 0 0">Die Karte lädt Kartenbilder von OpenStreetMap. Dabei erfährt OpenStreetMap, in welcher Gegend die Strecke liegt.</p>'}</div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-runmap]'); if (!b) return;
+  e.stopPropagation();
+  D.settings.runMap = !D.settings.runMap; save();
+  const card = b.closest('.card'), box = card.querySelector('.rbox');
+  let series = []; try { series = JSON.parse(box.dataset.series); } catch (er) {}
+  card.outerHTML = routeBox(series); icons();
+}, true);
 const routeLegend = () => `<div class="chips" style="margin-top:6px">${chip('schneller', '', 'var(--teal)')}${chip('normal', '', 'var(--ind)')}${chip('langsamer', '', 'var(--ora)')}</div>`;
 
 function runStatsHtml(o) {
@@ -252,16 +299,17 @@ function runSummary() {
   RunGPS.poll();
   const st = RunGPS.st; if (!st) return;
   $('#runLive')?.remove(); $('#runPill')?.remove();
-  const kg = weightAt(st.start), c = runCalc(RunGPS.pts, kg, st.src), sec = RunGPS.moving() / 1000;
+  const kg = weightAt(st.start), c = runCalc(RunGPS.pts, kg, st.src), sec = RunGPS.moving() / 1000, tot = RunGPS.total() / 1000;
   sheet(`<h2 class="sh">Lauf beendet</h2><p class="mute" style="margin-top:-6px">${fdate(st.start)}, ${ftime(st.start)}</p>
     ${runStatsHtml([['Distanz', `${fmt(c.dist / 1000, 2)} km`], ['Zeit', durStr(sec)], ['Ø Tempo', c.dist > 50 ? paceStr(sec / (c.dist / 1000)) + ' /km' : '–'], ['Kalorien', `${fmt(c.kcal, 0)} kcal`, 'var(--ora)'], ['Höhenmeter', `↑ ${fmt(c.gain, 0)}  ↓ ${fmt(c.loss, 0)} m`], ['Kilometer', `${c.splits.length}`]])}
-    ${c.series.length > 1 ? `<div class="card" style="padding:8px;margin-top:12px">${routeSVG(c.series, 190)}${routeLegend()}</div>` : ''}
+    ${tot - sec > 30 ? `<p class="small mute" style="margin:8px 0 0">${fmtN('Gesamtzeit mit Pausen: {n}', durStr(tot))}</p>` : ''}
+    ${c.series.length > 1 ? routeBox(c.series) : ''}
     ${splitsHtml(c.splits.map(s => [s.sec, s.gain]), c.part)}${elevHtml(c.series)}
     ${c.dist < 50 ? '<p class="small mute">Es wurde kaum Strecke aufgezeichnet. War das GPS an und hattest du freie Sicht zum Himmel?</p>' : ''}
     <button class="btn" style="--c:var(--teal)" id="runSave">${ic('check')}Speichern</button>
     <button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="runDrop">${ic('trash-2')}Verwerfen</button>`, {lock: true});
   $('#runSave').onclick = () => {
-    const w = {id: uid(), kind: 'lauf', gps: true, d: st.start, km: +(c.dist / 1000).toFixed(2), min: +(sec / 60).toFixed(1), sec: Math.round(sec), gain: Math.round(c.gain), loss: Math.round(c.loss), ek: Math.round(c.kcal), sp: c.splits.map(s => [Math.round(s.sec), Math.round(s.gain)]), r: downsample(c.series)};
+    const w = {id: uid(), kind: 'lauf', gps: true, d: st.start, km: +(c.dist / 1000).toFixed(2), min: +(sec / 60).toFixed(1), sec: Math.round(sec), tot: Math.round(tot), gain: Math.round(c.gain), loss: Math.round(c.loss), ek: Math.round(c.kcal), sp: c.splits.map(s => [Math.round(s.sec), Math.round(s.gain)]), r: downsample(c.series)};
     D.workouts.push(w); sortBy('workouts'); RunGPS.clear(); U.runSummaryShown = false;
     hcPush([hcWorkout(w)]); closeSheet(); U.tab = 'train'; U.sub = 'lauf'; commit(); confetti();
     toast(`${fmt(w.km, 2)} km gespeichert, ${fmt(w.ek, 0)} kcal verbrannt`);
@@ -275,7 +323,8 @@ function runDetail(w) {
   sheet(`<h2 class="sh">${w.tread ? 'Laufband' : 'Lauf'}</h2><p class="mute" style="margin-top:-6px">${fdate(w.d)}, ${ftime(w.d)}</p>
     ${runStatsHtml([['Distanz', `${fmt(w.km, 2)} km`], ['Zeit', durStr(w.sec || w.min * 60)], ['Ø Tempo', w.km ? paceStr((w.sec || w.min * 60) / w.km) + ' /km' : '–'], ['Kalorien', `${fmt(burned(w), 0)} kcal`, 'var(--ora)'], ['Höhenmeter', `↑ ${fmt(w.gain || 0, 0)}  ↓ ${fmt(w.loss || 0, 0)} m`], ['Schnellster km', fast ? paceStr(fast) : '–']])}
     ${b5 ? `<p style="margin:10px 0 0">${chip(`Schnellste 5 km in diesem Lauf: ${durStr(b5)}`, 'trophy', 'var(--carb)')}</p>` : ''}
-    ${r.length > 1 ? `<div class="card" style="padding:8px;margin-top:12px">${routeSVG(r, 190)}${routeLegend()}</div>` : ''}
+    ${w.tot && w.sec && w.tot - w.sec > 30 ? `<p class="small mute" style="margin:8px 0 0">${fmtN('Gesamtzeit mit Pausen: {n}', durStr(w.tot))}</p>` : ''}
+    ${r.length > 1 ? routeBox(r) : ''}
     ${splitsHtml(sp)}${elevHtml(r)}
     <label class="f" for="f_rkcal">${ic('flame', 'var(--ora)')} Verbrannt<span class="row" style="gap:6px"><input id="f_rkcal" type="text" inputmode="numeric" value="${w.kcal ?? ''}" placeholder="${burned({...w, kcal: undefined})}"><span class="small mute">kcal</span></span></label>
     <p class="small mute" style="margin-top:-4px">Leer lassen für die Schätzung aus Strecke, Tempo, Höhenmetern und deinem Gewicht, oder den Wert deiner Uhr eintragen.</p>
@@ -312,3 +361,67 @@ function runWeeks() {
   return `<div style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;align-items:end;height:84px;margin-top:12px">${weeks.map((w, i) => `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end"><span class="small num" style="font-size:10px;font-weight:900;color:var(--mute)">${w.km ? fmt(w.km, w.km < 10 ? 1 : 0) : ''}</span><div style="width:100%;max-width:24px;border-radius:7px;background:${i === 7 ? 'var(--teal)' : 'color-mix(in srgb,var(--teal) 45%,transparent)'};height:${Math.max(w.km / max * 52, w.km ? 5 : 2)}px"></div><span class="small mute" style="font-size:10px">${i === 7 ? 'jetzt' : 'KW' + kw(w.s)}</span></div>`).join('')}</div>`;
 }
 const kw = ts => { const d = new Date(ts); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / DAY - 3 + (w1.getDay() + 6) % 7) / 7); };
+
+/* ---------- Übersichten, Ziele, Verlauf und Entwicklung ---------- */
+const runsAll = () => D.workouts.filter(w => w.kind === 'lauf');
+const runSec = r => r.sec || (r.min || 0) * 60;
+const monthStart = ts => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); };
+const yearStart = ts => new Date(new Date(ts).getFullYear(), 0, 1).getTime();
+const addMonths = (ts, n) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth() + n, 1).getTime(); };
+function runBuckets(per) {
+  const now = Date.now(), runs = runsAll();
+  let list;
+  if (per === 'm') list = Array.from({length: 12}, (_, i) => { const s = addMonths(monthStart(now), i - 11); return {s, e: addMonths(s, 1), l: new Date(s).toLocaleDateString(LOC, {month: 'narrow'})}; });
+  else if (per === 'y') { const y0 = runs.length ? new Date(runs[0].d).getFullYear() : new Date().getFullYear(), y1 = new Date().getFullYear(); list = []; for (let y = Math.max(y0, y1 - 5); y <= y1; y++) list.push({s: new Date(y, 0, 1).getTime(), e: new Date(y + 1, 0, 1).getTime(), l: String(y).slice(2)}); }
+  else { const wk = weekStart(now); list = Array.from({length: 8}, (_, i) => { const s = wk - (7 - i) * 7 * DAY; return {s, e: s + 7 * DAY, l: fmtN('KW {n}', kw(s))}; }); }
+  return list.map(b => { const rs = runs.filter(r => r.d >= b.s && r.d < b.e); return {...b, n: rs.length, km: sum(rs, 'km'), sec: rs.reduce((a, r) => a + runSec(r), 0), gain: sum(rs, 'gain'), kcal: rs.reduce((a, r) => a + burned(r), 0)}; });
+}
+function runOverview() {
+  const per = U.runPer || 'w', bs = runBuckets(per), cur = bs[bs.length - 1], max = Math.max(...bs.map(b => b.km), 1);
+  const title = {w: 'Diese Woche', m: 'Dieser Monat', y: 'Dieses Jahr'}[per];
+  const tiles = [[fmt(cur.km, 1), 'km'], [String(cur.n), 'Läufe'], [durStr(cur.sec), 'Zeit'], [cur.km > .2 ? paceStr(cur.sec / cur.km) : '–:–', 'Ø /km']];
+  return `<section class="card">${head('Übersicht', 'chart-column', 'var(--ind)')}
+    <div class="seg" id="runPer" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px">${[['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']].map(([k, l]) => `<button data-runper="${k}" aria-pressed="${k === per}">${l}</button>`).join('')}</div>
+    <div class="small mute" style="font-weight:900;margin-bottom:6px">${title}</div>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${tiles.map(t => `<div style="background:var(--soft);border-radius:12px;padding:8px 4px;text-align:center"><b class="num" style="font-size:18px">${t[0]}</b><div class="small mute">${t[1]}</div></div>`).join('')}</div>
+    <div class="small mute" style="margin-top:6px">${fmtN('{n} Höhenmeter', fmt(cur.gain, 0))}, ${fmtN('{n} kcal', fmt(cur.kcal, 0))}</div>
+    <div style="display:grid;grid-template-columns:repeat(${bs.length},minmax(0,1fr));gap:5px;align-items:end;height:96px;margin-top:12px">${bs.map((b, i) => `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end"><span class="small num" style="font-size:10px;font-weight:800">${b.km ? fmt(b.km, b.km < 10 ? 1 : 0) : ''}</span><div style="width:100%;max-width:26px;border-radius:7px 7px 3px 3px;background:${i === bs.length - 1 ? 'var(--teal)' : 'color-mix(in srgb,var(--teal) 40%,transparent)'};height:${Math.max(b.km / max * 64, b.km ? 4 : 2)}px;transition:height .4s"></div><span class="small mute" style="font-size:10px;white-space:nowrap">${b.l}</span></div>`).join('')}</div>
+  </section>`;
+}
+function runGoals() {
+  const s = D.settings, g = [['w', 'Woche', s.goalKmW, weekStart(Date.now())], ['m', 'Monat', s.goalKmM, monthStart(Date.now())], ['y', 'Jahr', s.goalKmY, yearStart(Date.now())]].filter(x => x[2] > 0);
+  const runs = runsAll();
+  const rows = g.map(([k, l, goal, from]) => { const km = sum(runs.filter(r => r.d >= from), 'km'), p = Math.min(km / goal, 1); return `<div style="margin:10px 0"><div class="row between"><b>${l}</b><span class="num small"><b>${fmt(km, 1)}</b> ${fmtN('von {n} km', fmt(goal, 0))}${p >= 1 ? ` ${ic('circle-check', 'var(--teal)')}` : ''}</span></div>${bar(p, p >= 1 ? 'var(--teal)' : 'var(--ind)')}</div>`; }).join('');
+  return `<section class="card">${head('Laufziele', 'target', 'var(--teal)', `<button class="chip preset" style="--c:var(--teal)" id="runGoalsEdit">${ic('pencil')}${g.length ? 'Ändern' : 'Festlegen'}</button>`)}
+    ${rows || '<p class="small mute" style="margin:0">Leg eigene Ziele in Kilometern fest, z. B. 15 km pro Woche oder 500 km im Jahr. Die App zeigt dir, wie weit du bist.</p>'}</section>`;
+}
+function runGoalsSheet() {
+  const s = D.settings;
+  formSheet({title: 'Laufziele', col: 'var(--teal)', top: '<p class="small mute" style="margin-top:-6px">In Kilometern. Leer oder 0 heißt: kein Ziel.</p>',
+    fields: [{id: 'gw', l: 'Pro Woche', u: 'km', v: s.goalKmW || ''}, {id: 'gm', l: 'Pro Monat', u: 'km', v: s.goalKmM || ''}, {id: 'gy', l: 'Pro Jahr', u: 'km', v: s.goalKmY || ''}],
+    onSave: x => { s.goalKmW = Math.max(+x.gw || 0, 0); s.goalKmM = Math.max(+x.gm || 0, 0); s.goalKmY = Math.max(+x.gy || 0, 0); toast('Ziele gespeichert'); }});
+}
+function runProgress() {
+  const runs = runsAll().filter(r => r.km >= 1 && runSec(r) > 0).slice(-30);
+  if (runs.length < 3) return '';
+  const pts = runs.map(r => [r.d, runSec(r) / r.km / 60]);
+  const recent = runs.slice(-5), before = runs.slice(-10, -5);
+  const avg = rs => rs.reduce((a, r) => a + runSec(r), 0) / Math.max(sum(rs, 'km'), .1);
+  let trend = '';
+  if (before.length >= 3) { const d = avg(before) - avg(recent); trend = Math.abs(d) < 3 ? 'Dein Tempo ist in den letzten Läufen gleich geblieben.' : d > 0 ? fmtN('Deine letzten 5 Läufe waren im Schnitt {n} Sekunden pro Kilometer schneller als die 5 davor.', Math.round(d)) : fmtN('Deine letzten 5 Läufe waren im Schnitt {n} Sekunden pro Kilometer langsamer als die 5 davor. Das ist normal, z. B. bei lockeren Läufen.', Math.round(-d)); }
+  const long = runs.map(r => [r.d, r.km]);
+  return `<section class="card">${head('Deine Entwicklung', 'trending-up', 'var(--ind)')}
+    <div class="small mute" style="font-weight:900">Ø Tempo pro Lauf (min/km, weiter unten ist schneller)</div>
+    <div style="color:var(--ink)">${lineChart(pts, '#6166f5', {h: 110})}</div>
+    <div class="small mute" style="font-weight:900;margin-top:10px">Distanz pro Lauf (km)</div>
+    <div style="color:var(--ink)">${lineChart(long, '#16a896', {h: 90})}</div>
+    ${trend ? `<p class="small" style="margin:8px 0 0">${trend}</p>` : ''}</section>`;
+}
+function runHistorySheet() {
+  const runs = runsAll().slice().reverse(), groups = [];
+  for (const r of runs) { const k = monthStart(r.d); let g = groups[groups.length - 1]; if (!g || g.k !== k) groups.push(g = {k, rs: []}); g.rs.push(r); }
+  sheet(`<h2 class="sh">Alle Läufe</h2><p class="mute" style="margin-top:-6px">${fmtN('{n} Läufe', runs.length)}, ${fmt(sum(runs, 'km'), 1)} km</p>
+    ${groups.map(g => `<div class="section-title row between"><span>${new Date(g.k).toLocaleDateString(LOC, {month: 'long', year: 'numeric'})}</span><span class="small mute">${fmt(sum(g.rs, 'km'), 1)} km</span></div>${g.rs.map(runItem).join('')}`).join('')}
+    <button class="btn" data-close>Fertig</button>`);
+}
+const runItem = r => `<div class="item" data-run="${r.id}" role="button" tabindex="0">${r.r && r.r.length > 1 ? routeSVG(r.r, 44, true) : tile(r.tread ? 'move-up-right' : 'footprints', 'var(--teal)')}<div style="flex:1;min-width:0"><b>${fdate(r.d)}</b><div class="small mute">${durStr(runSec(r))}${r.km ? `, ${paceStr(runSec(r) / r.km)} /km` : ''}${r.gain ? `, ↑ ${fmt(r.gain, 0)} m` : ''}${r.tread ? ', Laufband' : ''}, ${fmt(burned(r), 0)} kcal</div></div><b class="num">${fmt(r.km || 0, 2)} km</b></div>`;

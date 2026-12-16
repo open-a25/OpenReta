@@ -71,21 +71,22 @@ function trendChart(col) {
 }
 
 /* ---------- Spritzstellen-Karte ---------- */
-const SITE_POS = {'Bauch links': [42, 41], 'Bauch rechts': [58, 41], 'Oberschenkel links': [42, 62], 'Oberschenkel rechts': [58, 62], 'Arm links': [29, 32], 'Arm rechts': [71, 32]};
+const SITE_POS = {bl: [42, 41], br: [58, 41], tl: [42, 62], tr: [58, 62], al: [29, 32], ar: [71, 32]};
 /* Die Figur ist von vorne gezeichnet: „links“ ist die linke Körperseite, also rechts im Bild. Deshalb gespiegelt. */
 const sitePos = s => { const p = SITE_POS[s]; return p ? [100 - p[0], p[1]] : [50, 50]; };
 function siteInfo() {
   const info = {}; const now = Date.now();
-  for (const s of SITES) { const last = [...D.inj].reverse().find(i => i.site === s); info[s] = last ? Math.floor((now - last.d) / DAY) : null; }
+  /* Alter in Kalendertagen, damit „heute“ und „gestern“ zum Datum der Injektion passen */
+  for (const s of SITE_IDS) { const last = [...D.inj].reverse().find(i => i.site === s && i.d <= now + DAY); info[s] = last ? Math.max(0, Math.round((dayStart(now) - dayStart(last.d)) / DAY)) : null; }
   return info;
 }
 function siteMap(selected, interactive) {
   const info = siteInfo(), next = nextSite();
   const body = '<circle cx="50" cy="9" r="7"/><rect x="46.5" y="15" width="7" height="5" rx="2"/><path d="M35 20Q50 16 65 20L67 34Q64 46 63 56H37Q36 46 33 34Z"/><path d="M34.5 21Q27 22 26 31L24 46q3 2 6 0L33 33Z"/><path d="M65.5 21Q73 22 74 31L76 46q-3 2-6 0L67 33Z"/><path d="M24 47 22 62q2.6 1.6 5 0L30 47Z"/><path d="M76 47l2 15q-2.6 1.6-5 0L70 47Z"/><path d="M37 55h12.4l-1 24h-9Z"/><path d="M63 55H50.6l1 24h9Z"/><path d="M39 79h9l-1 19h-6.6Z"/><path d="M61 79h-9l1 19h6.6Z"/>';
-  const dots = SITES.map(s => {
+  const dots = SITE_IDS.map(s => {
     const [x, y] = sitePos(s), age = info[s], isSel = s === selected, isNext = s === next;
     const col = age === null ? 'var(--teal)' : age < 3 ? 'var(--pro)' : age < 7 ? 'var(--ora)' : 'var(--teal)';
-    return `<g ${interactive ? `data-site="${esc(s)}" role="button" aria-label="${esc(s)}" style="cursor:pointer"` : ''}>
+    return `<g ${interactive ? `data-site="${esc(s)}" role="button" aria-label="${esc(siteLabel(s))}" style="cursor:pointer"` : ''}>
       ${isNext && !selected ? `<circle cx="${x}" cy="${y}" r="7" fill="none" stroke="var(--ind)" stroke-width="1.6" class="pulse"/>` : ''}
       <circle cx="${x}" cy="${y}" r="${isSel ? 5.6 : 4.4}" fill="${col}" stroke="${isSel ? 'var(--ink)' : 'var(--card)'}" stroke-width="${isSel ? 1.6 : 1.2}"/>
       ${interactive ? `<circle cx="${x}" cy="${y}" r="10" fill="transparent"/>` : ''}
@@ -95,8 +96,8 @@ function siteMap(selected, interactive) {
 }
 function siteLegend() {
   const info = siteInfo(), next = nextSite();
-  return `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-top:10px">${SITES.map(s => { const a = info[s]; const col = a === null ? 'var(--teal)' : a < 3 ? 'var(--pro)' : a < 7 ? 'var(--ora)' : 'var(--teal)'; return `<div class="small row" style="gap:6px"><span style="width:10px;height:10px;border-radius:50%;background:${col};flex:none"></span><span style="flex:1">${esc(s)}</span><b class="mute">${a === null ? 'frei' : daysAgo(a)}</b></div>`; }).join('')}</div>
-    <div class="small" style="margin-top:10px;font-weight:900;color:var(--ind)">${ic('map-pin')} Nächste Stelle: ${esc(next)}</div>`;
+  return `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-top:10px">${SITE_IDS.map(s => { const a = info[s]; const col = a === null ? 'var(--teal)' : a < 3 ? 'var(--pro)' : a < 7 ? 'var(--ora)' : 'var(--teal)'; return `<div class="small row" style="gap:6px"><span style="width:10px;height:10px;border-radius:50%;background:${col};flex:none"></span><span style="flex:1">${esc(siteLabel(s))}</span><b class="mute">${a === null ? 'frei' : daysAgo(a)}</b></div>`; }).join('')}</div>
+    <div class="small" style="margin-top:10px;font-weight:900;color:var(--ind)">${ic('map-pin')} Nächste Stelle: ${esc(siteLabel(next))}</div>`;
 }
 
 /* ---------- Fortschrittsfotos ---------- */

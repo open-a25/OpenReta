@@ -47,12 +47,99 @@ function actChatSheet() {
   $('#actText').focus();
   $('#actGo').onclick = () => { const t = $('#actText').value.trim(); if (!t) { toast('Bitte etwas eintragen.'); return; } actAnalyze(t); };
 }
+/* ---------- KI-Anbieter: Google Gemini (kostenloser Tarif) oder Anthropic Claude, jeweils mit eigenem Schlüssel ---------- */
+const GEMINI_FREE = ['gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-3-flash-preview'];
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/';
+const OPENAI_DEFAULT = 'gpt-6-luna';
+const AI_PROVS = ['gemini', 'openai', 'anthropic'];
+const AI_KEYS = {gemini: 'geminiKey', openai: 'openaiKey', anthropic: 'apiKey'};
+const AI_MODELS = {gemini: 'geminiModel', openai: 'openaiModel', anthropic: 'model'};
+const AI_DEFAULT = {gemini: GEMINI_FREE[0], openai: OPENAI_DEFAULT, anthropic: 'claude-sonnet-5-5'};
+const AI = {
+  prov: () => AI_PROVS.includes(D.settings.aiProvider) ? D.settings.aiProvider : 'anthropic',
+  key: (p = AI.prov()) => D.settings[AI_KEYS[p]] || '',
+  model: (p = AI.prov()) => D.settings[AI_MODELS[p]] || AI_DEFAULT[p],
+  ready: () => WEB ? !!Cloud.sample : !!AI.key(),
+  name: (p = AI.prov()) => ({gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic Claude'})[p]
+};
+function aiError(status, text, prov) {
+  const t = String(text || '');
+  if (prov === 'gemini') {
+    if (/API key not valid|API_KEY_INVALID|invalid api key/i.test(t) || status === 401) return new Error('Der Schlüssel stimmt nicht.');
+    if (status === 403) return new Error('Der Schlüssel darf die Gemini-API nicht nutzen. Erstell ihn in Google AI Studio neu.');
+    if (status === 404) return new Error('Das Modell gibt es so nicht. Prüf es unter „Erweitert“.');
+    if (status === 429) return new Error('Das kostenlose Limit ist gerade erreicht. Warte etwas oder versuch es morgen wieder.');
+    if (/location is not supported|User location/i.test(t)) return new Error('Gemini ist in deinem Land gerade nicht verfügbar.');
+  } else if (prov === 'openai') {
+    if (status === 401) return new Error('Der Schlüssel stimmt nicht.');
+    if (status === 404 || /model.*(not exist|not found)/i.test(t)) return new Error('Das Modell gibt es so nicht. Prüf es unter „Erweitert“.');
+    if (status === 429 && /quota|billing/i.test(t)) return new Error('Kein Guthaben. Lade bei OpenAI unter Billing etwas auf.');
+    if (status === 429) return new Error('Zu viele Anfragen gerade. Versuch es gleich noch mal.');
+  } else {
+    if (status === 401) return new Error('Der Schlüssel stimmt nicht.');
+    if (status === 404) return new Error('Das Modell gibt es so nicht. Prüf es unter „Erweitert“.');
+    if (status === 400 && /credit/i.test(t)) return new Error('Kein Guthaben. Lade unter Billing etwas auf.');
+    if (status === 429) return new Error('Zu viele Anfragen gerade. Versuch es gleich noch mal.');
+  }
+  return new Error(t || `Fehler ${status}`);
+}
+/* Schickt Text und optional ein Foto (Data-URL) und gibt die Textantwort zurück */
+async function aiText(prompt, image, maxTokens = 1200, o = {}) {
+  const prov = o.prov || AI.prov(), key = o.key ?? AI.key();
+  if (prov === 'gemini') {
+    const model = o.model || D.settings.geminiModel || GEMINI_FREE[0], parts = [];
+    if (image) parts.push({inline_data: {mime_type: 'image/jpeg', data: image.split(',')[1]}});
+    parts.push({text: prompt});
+    const cfg = {maxOutputTokens: Math.max(maxTokens * 3, 2048)};
+    if (o.json) cfg.responseMimeType = 'application/json';
+    const res = await xfetch(`${GEMINI_URL}models/${encodeURIComponent(model)}:generateContent`, {method: 'POST', headers: {'content-type': 'application/json', 'x-goog-api-key': key}, body: JSON.stringify({contents: [{role: 'user', parts}], generationConfig: cfg})});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw aiError(res.status, data?.error?.message, 'gemini');
+    const c = data.candidates?.[0], out = (c?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
+    if (!out && (data.promptFeedback?.blockReason || /SAFETY|PROHIBITED/.test(c?.finishReason || ''))) throw new Error('Gemini hat die Anfrage abgelehnt. Versuch es anders formuliert.');
+    return out;
+  }
+  if (prov === 'openai') {
+    const content = [{type: 'input_text', text: prompt}];
+    if (image) content.unshift({type: 'input_image', image_url: image});
+    const res = await xfetch('https://api.openai.com/v1/responses', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify({model: o.model || AI.model('openai'), max_output_tokens: Math.max(maxTokens * 3, 2048), input: [{role: 'user', content}]})});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw aiError(res.status, data?.error?.message || data?.error?.code, 'openai');
+    if (data.output_text) return data.output_text;
+    return (data.output || []).filter(x => x.type === 'message').flatMap(x => x.content || []).filter(c => c.type === 'output_text' && c.text).map(c => c.text).join('');
+  }
+  const content = [];
+  if (image) content.push({type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: image.split(',')[1]}});
+  content.push({type: 'text', text: prompt});
+  const res = await xfetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: {'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'}, body: JSON.stringify({model: o.model || D.settings.model || 'claude-sonnet-5-5', max_tokens: maxTokens, messages: [{role: 'user', content}]})});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw aiError(res.status, data?.error?.message, 'anthropic');
+  return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+}
+/* Sucht ein passendes Gemini-Modell, bevorzugt eins aus dem kostenlosen Tarif */
+async function geminiPick(key) {
+  const res = await xfetch(`${GEMINI_URL}models?pageSize=200`, {headers: {'x-goog-api-key': key}});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw aiError(res.status, data?.error?.message, 'gemini');
+  const names = (data.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => String(m.name).replace(/^models\//, ''));
+  const free = GEMINI_FREE.find(n => names.includes(n));
+  if (free) return free;
+  const ver = n => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1]) || 0;
+  return names.filter(n => /flash/.test(n) && !/lite|image|tts|live|audio|embed|thinking/.test(n)).sort((a, b) => ver(b) - ver(a) || a.length - b.length)[0] || null;
+}
+/* Sucht ein passendes OpenAI-Modell, bevorzugt ein günstiges */
+async function openaiPick(key) {
+  const res = await xfetch('https://api.openai.com/v1/models', {headers: {authorization: 'Bearer ' + key}});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw aiError(res.status, data?.error?.message, 'openai');
+  const ids = (data.data || []).map(m => String(m.id)).filter(n => /^gpt-/.test(n) && !/audio|realtime|tts|transcribe|search|image|codex|instruct|cyber|\d{4}-\d{2}-\d{2}/.test(n));
+  const ver = n => parseFloat((n.match(/^gpt-(\d+(?:\.\d+)?)/) || [])[1]) || 0;
+  const by = re => ids.filter(n => re.test(n)).sort((a, b) => ver(b) - ver(a) || a.length - b.length)[0];
+  return by(/luna/) || by(/mini/) || by(/terra/) || by(/./) || null;
+}
 async function aiJSON(prompt) {
   if (WEB && Cloud.sample) return Cloud.sample.json(prompt);
-  const res = await xfetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: {'content-type': 'application/json', 'x-api-key': D.settings.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'}, body: JSON.stringify({model: D.settings.model || 'claude-sonnet-5-5', max_tokens: 900, messages: [{role: 'user', content: prompt}]})});
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(res.status === 401 ? 'Der API-Schlüssel stimmt nicht.' : res.status === 404 ? 'Das Modell gibt es so nicht. Prüf den Namen in den Einstellungen.' : data?.error?.message || `Fehler ${res.status}`);
-  const out = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  const out = await aiText(prompt, null, 900, {json: true});
   const m = out.match(/\{[\s\S]*\}/); if (!m) throw new Error('Keine Werte erkannt.');
   return JSON.parse(m[0]);
 }
@@ -255,35 +342,55 @@ function parseAI(text, ctx) {
 }
 window.__parseAI = parseAI;
 
-/* KI-Verbindung mit eigenem Anthropic-API-Schlüssel */
-function apiSheet() {
-  const s = D.settings, on = !!s.apiKey;
+/* KI-Verbindung: Google Gemini (kostenlos bis zu einem Limit) oder Anthropic Claude, mit eigenem Schlüssel */
+function apiSheet(prov) {
+  const s = D.settings, cur = AI.prov(), on = !!AI.key();
+  prov = prov || (on ? cur : 'gemini');
+  const g = prov === 'gemini', oa = prov === 'openai', isCur = prov === cur && on;
+  const steps = oa
+    ? `<ol class="gsteps"><li><span>Auf <b>platform.openai.com</b> anmelden.</span></li><li><span>Unter <b>Billing</b> etwas Guthaben aufladen.</span></li><li><span>Unter <b>API keys</b> auf „Create new secret key“ tippen und den Schlüssel kopieren.</span></li><li><span>Hier einfügen und „Verbinden“ tippen.</span></li></ol><button class="chip preset" style="--c:var(--ind);margin:0 0 12px" id="akOpen">${ic('external-link')}OpenAI-Plattform öffnen</button>`
+    : g
+    ? `<ol class="gsteps"><li><span><b>aistudio.google.com/apikey</b> öffnen und mit deinem Google-Konto anmelden.</span></li><li><span>Auf „API-Schlüssel erstellen“ (Create API key) tippen und den Schlüssel kopieren.</span></li><li><span>Hier einfügen und „Verbinden“ tippen.</span></li></ol><button class="chip preset" style="--c:var(--ind);margin:0 0 12px" id="akOpen">${ic('external-link')}Google AI Studio öffnen</button>`
+    : `<ol class="gsteps"><li><span>Auf <b>console.anthropic.com</b> anmelden.</span></li><li><span>Unter <b>Billing</b> etwas Guthaben aufladen.</span></li><li><span>Unter <b>API Keys</b> auf „Create Key“ tippen und den Code kopieren.</span></li><li><span>Hier einfügen und „Verbinden“ tippen.</span></li></ol><button class="chip preset" style="--c:var(--ind);margin:0 0 12px" id="akOpen">${ic('external-link')}Anthropic-Konsole öffnen</button>`;
   sheet(`<div style="text-align:center"><span class="stepico" style="--c:${on ? 'var(--teal)' : 'var(--ind)'}">${ic(on ? 'plug-zap' : 'plug')}</span></div>
     <h2 class="sh" style="text-align:center;margin:10px 0 2px">KI verbinden</h2>
-    <p class="small mute" style="text-align:center;margin:0 0 12px">${on ? 'Verbunden. Foto, Essens-Chat und Sport-Chat laufen über deinen Schlüssel.' : 'Optional. Ohne Schlüssel funktioniert alles andere, und „KI-Antwort einfügen“ geht immer.'}</p>
-    ${gBox('Ein Claude-Abo deckt das nicht ab. Der Schlüssel läuft über ein eigenes Guthaben bei Anthropic, meist nur ein paar Euro im Monat.', 'var(--ind)', 'info')}
-    ${on ? '' : `<ol class="gsteps"><li><span>Auf <b>console.anthropic.com</b> anmelden.</span></li><li><span>Unter <b>Billing</b> etwas Guthaben aufladen.</span></li><li><span>Unter <b>API Keys</b> auf „Create Key“ tippen und den Code kopieren.</span></li><li><span>Hier einfügen und „Verbinden“ tippen.</span></li></ol>`}
-    <label class="f" for="f_akey">API-Schlüssel<span class="row" style="gap:6px;flex:1;justify-content:flex-end"><input id="f_akey" class="wide" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..." value="${esc(s.apiKey || '')}" style="width:100%;max-width:220px"><button class="round" id="akPaste" aria-label="Einfügen">${ic('clipboard-paste')}</button></span></label>
-    <details class="cimore"><summary>${ic('settings-2')}Erweitert</summary>${fieldHtml({id: 'amodel', l: 'Modell', type: 'text', v: s.model || 'claude-sonnet-5-5'})}</details>
+    <p class="small mute" style="text-align:center;margin:0 0 12px">${on ? fmtN('Verbunden mit {n}. Foto, Essens-Chat und Sport-Chat sind an.', AI.name(cur)) : 'Optional. Ohne Schlüssel funktioniert alles andere, und „KI-Antwort einfügen“ geht immer.'}</p>
+    <div class="seg" id="akProv" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px">${AI_PROVS.map(p => `<button data-p="${p}" aria-pressed="${p === prov}">${{gemini: 'Gemini', openai: 'OpenAI', anthropic: 'Claude'}[p]}</button>`).join('')}</div>
+    ${oa ? gBox('Ein ChatGPT-Abo deckt das nicht ab. Der Schlüssel läuft über ein eigenes Guthaben bei OpenAI. Das günstige Standardmodell kostet meist nur Cent-Beträge im Monat.', 'var(--ind)', 'info') : g ? gBox('Kostenlos bis zu einem Tageslimit, nur ein Google-Konto nötig. Wichtig: Im kostenlosen Tarif darf Google deine Eingaben und Fotos zur Verbesserung seiner Produkte nutzen. Schick also nichts, was du nicht teilen willst.', 'var(--teal)', 'gift') : gBox('Ein Claude-Abo deckt das nicht ab. Der Schlüssel läuft über ein eigenes Guthaben bei Anthropic, meist nur ein paar Euro im Monat.', 'var(--ind)', 'info')}
+    ${isCur ? '' : steps}
+    <label class="f" for="f_akey">API-Schlüssel<span class="row" style="gap:6px;flex:1;justify-content:flex-end"><input id="f_akey" class="wide" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${g ? 'AIza...' : oa ? 'sk-...' : 'sk-ant-...'}" value="${esc(AI.key(prov))}" style="width:100%;max-width:220px"><button class="round" id="akPaste" aria-label="Einfügen">${ic('clipboard-paste')}</button></span></label>
+    <details class="cimore"><summary>${ic('settings-2')}Erweitert</summary>${fieldHtml({id: 'amodel', l: 'Modell', type: 'text', v: AI.model(prov)})}${g || oa ? '<p class="small mute" style="margin-top:0">Findet die App das Modell nicht, sucht sie automatisch ein passendes.</p>' : ''}</details>
     <div id="akMsg"></div>
-    <button class="btn" style="--c:var(--teal)" id="akSave">${ic('plug-zap')}${on ? 'Speichern und testen' : 'Verbinden'}</button>
-    ${on ? `<button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="akOff">${ic('unplug')}Trennen</button>` : ''}
-    <p class="small mute">Der Schlüssel bleibt nur auf diesem Gerät und wird direkt an Anthropic geschickt. Behandle ihn wie ein Passwort.</p>`);
+    <button class="btn" style="--c:var(--teal)" id="akSave">${ic('plug-zap')}${isCur ? 'Speichern und testen' : 'Verbinden'}</button>
+    ${isCur ? `<button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="akOff">${ic('unplug')}Trennen</button>` : ''}
+    <p class="small mute">${fmtN('Der Schlüssel bleibt nur auf diesem Gerät und wird direkt an {n} geschickt. Behandle ihn wie ein Passwort.', g ? 'Google' : oa ? 'OpenAI' : 'Anthropic')}</p>`);
+  $('#akProv').onclick = e => { const b = e.target.closest('[data-p]'); if (b && b.dataset.p !== prov) apiSheet(b.dataset.p); };
+  const open = $('#akOpen'); if (open) open.onclick = () => Native.url(g ? 'https://aistudio.google.com/apikey' : oa ? 'https://platform.openai.com/api-keys' : 'https://console.anthropic.com/settings/keys');
   $('#akPaste').onclick = async () => { const t = await Clip.read(); if (t) $('#f_akey').value = t.trim(); else toast('Zwischenablage leer oder gesperrt.'); };
   const msg = (t, col, icn) => { $('#akMsg').innerHTML = gBox(t, col, icn); icons(); };
   $('#akSave').onclick = async () => {
-    const key = $('#f_akey').value.trim(), model = $('#f_amodel').value.trim() || 'claude-sonnet-5-5';
+    const key = $('#f_akey').value.trim();
+    let model = $('#f_amodel').value.trim() || AI_DEFAULT[prov];
     if (!key) { msg('Bitte zuerst den Schlüssel einfügen.', 'var(--ora)', 'triangle-alert'); return; }
-    if (!key.startsWith('sk-ant-')) { msg('Der Schlüssel beginnt normalerweise mit „sk-ant-“. Prüf, ob alles kopiert ist.', 'var(--ora)', 'triangle-alert'); return; }
+    /* Schlüssel verrät den Anbieter: sk-ant- ist Anthropic, AIza ist Google, sonst sk- ist OpenAI */
+    const kp = key.startsWith('sk-ant-') ? 'anthropic' : key.startsWith('AIza') ? 'gemini' : key.startsWith('sk-') ? 'openai' : prov;
+    if (kp !== prov) { if (model === AI.model(prov)) model = AI.model(kp); prov = kp; }
+    const gg = prov === 'gemini';
     msg('Verbindung wird getestet …', 'var(--ind)', 'loader');
+    const test = m => aiText('Antworte nur mit OK.', null, 20, {prov, key, model: m});
     try {
-      const res = await xfetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: {'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'}, body: JSON.stringify({model, max_tokens: 5, messages: [{role: 'user', content: 'Hi'}]})});
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { msg(res.status === 401 ? 'Der Schlüssel stimmt nicht.' : res.status === 404 ? 'Das Modell gibt es so nicht. Prüf es unter „Erweitert“.' : res.status === 400 && /credit/i.test(data?.error?.message || '') ? 'Kein Guthaben. Lade unter Billing etwas auf.' : (data?.error?.message || `Fehler ${res.status}`), 'var(--pro)', 'circle-x'); return; }
-      s.apiKey = key; s.model = model; save();
-      msg('Verbunden. Foto, Chat und Sport-Chat sind jetzt an.', 'var(--teal)', 'circle-check'); Native.vibrate(40);
+      try { await test(model); }
+      catch (e) {
+        if (prov === 'anthropic' || !/Modell/.test(e.message)) throw e;
+        const pick = gg ? await geminiPick(key) : await openaiPick(key);
+        if (!pick) throw new Error('Kein passendes Modell gefunden.');
+        model = pick; await test(model);
+      }
+      Object.assign(s, {[AI_KEYS[prov]]: key, [AI_MODELS[prov]]: model, aiProvider: prov});
+      save();
+      msg(fmtN('Verbunden mit {n}. Foto, Chat und Sport-Chat sind jetzt an.', AI.name(prov)), 'var(--teal)', 'circle-check'); Native.vibrate(40);
       setTimeout(() => { if (sheetOpen()) apiSheet(); }, 1200);
-    } catch (e) { msg(e.message === 'Failed to fetch' ? 'Keine Verbindung. Prüf dein Internet.' : e.message, 'var(--pro)', 'wifi-off'); }
+    } catch (e) { msg(e.message === 'Failed to fetch' ? 'Keine Verbindung. Prüf dein Internet.' : e.message, 'var(--pro)', 'circle-x'); }
   };
-  const off = $('#akOff'); if (off) off.onclick = () => confirmSheet('KI trennen? Der Schlüssel wird von diesem Gerät gelöscht.', 'Trennen', () => { s.apiKey = ''; save(); toast('Getrennt'); });
+  const off = $('#akOff'); if (off) off.onclick = () => confirmSheet('KI trennen? Der Schlüssel wird von diesem Gerät gelöscht.', 'Trennen', () => { s[AI_KEYS[prov]] = ''; save(); toast('Getrennt'); });
 }

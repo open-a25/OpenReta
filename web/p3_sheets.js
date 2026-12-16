@@ -89,8 +89,8 @@ function settingsSheet() {
     {id: 'runs', l: 'Läufe pro Woche', v: s.runsPerWeek}, {id: 'rmin', l: 'Minuten pro Lauf', u: 'min', v: s.runMinutes},
     {type: 'html', html: `<div class="section-title">${HCN}</div><div id="hcBox">${hcBoxHtml()}</div>`},
     {type: 'html', html: '<div class="section-title">KI für Foto und Chat</div>'},
-    ...(WEB ? [{type: 'html', html: '<p class="small mute">Foto, Chat und Barcode-Suche laufen über dein Claude-Konto, ohne Schlüssel. Beim ersten Mal fragt Claude, ob die App das darf.</p>'}] : [{type: 'html', html: `<button class="gstart" id="openApi" style="--teal:${s.apiKey ? '#16a896' : '#6166f5'}"><span class="stepico" style="--c:${s.apiKey ? 'var(--teal)' : 'var(--ind)'};width:46px;height:46px">${ic(s.apiKey ? 'plug-zap' : 'plug')}</span><div><b>KI verbinden (optional)</b><span>${s.apiKey ? 'Verbunden: Foto, Chat und Sport-Chat sind an' : 'Für Foto und Chat in der App, mit eigenem API-Schlüssel'}</span></div>${ic('chevron-right')}</button>`}]),
-    ...(WEB ? [] : [{type: 'html', html: `<p class="small mute" style="margin-top:-2px">Schlüssel bekommst du unter console.anthropic.com bei „API Keys“. Er bleibt nur auf diesem Handy. Kosten: etwa 1 Cent pro Foto.</p><button class="chip preset" style="--c:var(--vio);margin-bottom:12px" id="openConsole">${ic('external-link')}Anthropic-Konsole öffnen</button>`}]),
+    ...(WEB ? [{type: 'html', html: '<p class="small mute">Foto, Chat und Barcode-Suche laufen über dein Claude-Konto, ohne Schlüssel. Beim ersten Mal fragt Claude, ob die App das darf.</p>'}] : [{type: 'html', html: `<button class="gstart" id="openApi" style="--teal:${AI.key() ? '#16a896' : '#6166f5'}"><span class="stepico" style="--c:${AI.key() ? 'var(--teal)' : 'var(--ind)'};width:46px;height:46px">${ic(AI.key() ? 'plug-zap' : 'plug')}</span><div><b>KI verbinden (optional)</b><span>${AI.key() ? fmtN('Verbunden mit {n}', AI.name()) : 'Für Foto und Chat, z. B. kostenlos mit Google Gemini'}</span></div>${ic('chevron-right')}</button>`}]),
+    ...(WEB ? [] : [{type: 'html', html: `<p class="small mute" style="margin-top:-2px;margin-bottom:12px">Am einfachsten mit Google Gemini: kostenloser Schlüssel über Google AI Studio, bis zu einem Tageslimit. Oder OpenAI bzw. Anthropic Claude mit eigenem Guthaben. Der Schlüssel bleibt nur auf diesem Gerät.</p>`}]),
   ];
   formSheet({title: 'Einstellungen', fields, col: 'var(--ind)', extra: `<div class="section-title">Daten</div>
     <div class="two" style="margin-bottom:10px"><button class="btn ghost" style="--c:var(--teal)" id="exportJ">${ic('download')}Sichern</button><button class="btn ghost" style="--c:var(--teal)" id="importJ">${ic('upload')}Laden</button></div>
@@ -108,7 +108,6 @@ function settingsSheet() {
     if (v.remind) Native.askNotify();
   }});
   $('#goalSuggest').onclick = () => { const w = lastW(); const sg = suggestGoals(w?.kg, num($('#f_h').value), (() => { const y = num($('#f_by').value), n = new Date().getFullYear(); return y > 1900 && y < n ? n - y : null; })(), $('#f_sex').value); $('#f_kcal').value = sg.kcal; $('#f_p').value = sg.p; toast('Vorschlag: etwa 500 kcal unter deinem geschätzten Bedarf, 1,8 g Eiweiß pro kg.'); };
-  if ($('#openConsole')) $('#openConsole').onclick = () => Native.url('https://console.anthropic.com/settings/keys');
   $('#hcBox').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.id === 'hcConnect') { const st = HC.status(); if ((st.granted || []).length) { try { AndroidApp.healthOpenSettings(); } catch (x) {} } else AndroidApp.healthRequest(); }
@@ -382,7 +381,7 @@ function shrink(src, maxSide = 1024) {
   cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
   return cv.toDataURL('image/jpeg', .82);
 }
-const aiReady = () => WEB ? !!Cloud.sample : !!D.settings.apiKey;
+const aiReady = () => AI.ready();
 function photoSheet() {
   if (!aiReady()) return noKeySheet();
   if (WEB) return webPhotoSheet();
@@ -412,11 +411,11 @@ function noKeySheet(ctx) {
   const alt = `<div class="card" style="padding:12px;margin:12px 0"><b>Ohne Schlüssel:</b><p class="small mute" style="margin:4px 0 8px">Frag Claude oder eine andere KI in deren App (z. B. mit deinem Abo) und füg die Antwort hier ein.</p><button class="btn" style="--c:var(--pro)" id="goPaste">${ic('clipboard-paste')}KI-Antwort einfügen</button></div>`;
   if (!WEB) setTimeout(() => { const b = $('#goPaste'); if (b) b.onclick = () => pasteSheet(ctx || 'food'); }, 0);
   if (WEB) { sheet(`<h2 class="sh">KI gerade nicht verfügbar</h2><p class="mute">Foto und Chat nutzen dein Claude-Konto. In dieser Ansicht ist das gerade nicht möglich. Öffne die App angemeldet in Claude und versuch es noch einmal.</p><button class="btn" data-close>OK</button>`); return; }
-  sheet(`<h2 class="sh">KI einrichten</h2><p class="mute">Für Foto und Chat braucht die App einen API-Schlüssel von Anthropic. Den legst du einmal in den Einstellungen ab.</p>
-    ${alt}<p class="small mute" style="margin-bottom:4px"><b>Mit Schlüssel</b> (eigenes Guthaben, getrennt vom Claude-Abo):</p>
-    <ol class="small" style="padding-left:20px"><li>Auf console.anthropic.com anmelden und etwas Guthaben aufladen.</li><li>Unter „API Keys“ einen Schlüssel erstellen und kopieren.</li><li>In der App auf „KI verbinden“ tippen und einfügen.</li></ol>
+  sheet(`<h2 class="sh">KI einrichten</h2><p class="mute">Für Foto und Chat braucht die App einen eigenen API-Schlüssel. Den legst du einmal in den Einstellungen ab.</p>
+    ${alt}<p class="small mute" style="margin-bottom:4px"><b>Kostenlos mit Google Gemini:</b></p>
+    <ol class="small" style="padding-left:20px"><li>Auf aistudio.google.com/apikey mit deinem Google-Konto anmelden.</li><li>„API-Schlüssel erstellen“ tippen und kopieren.</li><li>In der App auf „KI verbinden“ tippen und einfügen.</li></ol>
     <button class="btn" id="goSettings">${ic('plug-zap')}KI verbinden</button><button class="btn ghost" style="margin-top:10px" data-close>Später</button>`);
-  $('#goSettings').onclick = apiSheet;
+  $('#goSettings').onclick = () => apiSheet();
 }
 async function analyze(text, image) {
   sheet(`<h2 class="sh">${image ? 'Foto wird ausgewertet' : 'Wird ausgewertet'}</h2>${image ? `<img src="${image}" alt="" style="width:100%;border-radius:16px;max-height:240px;object-fit:cover">` : ''}<div class="spinner" role="status" aria-label="Lädt"></div><p class="mute" style="text-align:center">Einen Moment …</p>`);
@@ -424,9 +423,6 @@ async function analyze(text, image) {
 Antworte nur mit JSON, ohne weiteren Text, in diesem Format:
 {"items":[{"name":"Hähnchenbrust gebraten","grams":150,"kcal":250,"protein":46,"carbs":0,"fat":7}],"hint":"kurzer Hinweis auf Deutsch, z. B. wie sicher die Schätzung ist"}
 Ein Eintrag pro erkennbarer Komponente, Namen auf Deutsch, Werte für die gezeigte oder beschriebene Portion. Wenn nichts Essbares zu sehen ist, gib eine leere Liste und erkläre es im hint.`;
-  const content = [];
-  if (image) content.push({type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: image.split(',')[1]}});
-  content.push({type: 'text', text: prompt});
   if (WEB && Cloud.sample) {
     try {
       const parsed = await Cloud.sample.json(prompt + (image ? '\nDas Foto ist angehängt.' : ''), image ? {images: [dataUrlToBlob(image)]} : {});
@@ -439,10 +435,7 @@ Ein Eintrag pro erkennbarer Komponente, Namen auf Deutsch, Werte für die gezeig
     return;
   }
   try {
-    const res = await xfetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: {'content-type': 'application/json', 'x-api-key': D.settings.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'}, body: JSON.stringify({model: D.settings.model || 'claude-sonnet-5-5', max_tokens: 1200, messages: [{role: 'user', content}]})});
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(res.status === 401 ? 'Der API-Schlüssel stimmt nicht.' : res.status === 404 ? 'Das Modell gibt es so nicht. Prüf den Namen in den Einstellungen.' : data?.error?.message || `Fehler ${res.status}`);
-    const out = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+    const out = await aiText(prompt, image, 1200, {json: true});
     const m = out.match(/\{[\s\S]*\}/); if (!m) throw new Error('Keine Nährwerte erkannt.');
     const parsed = JSON.parse(m[0]);
     const n = v => Math.max(Number(String(v ?? 0).replace(',', '.')) || 0, 0);

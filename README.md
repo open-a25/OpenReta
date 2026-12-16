@@ -30,11 +30,11 @@ Updates on Android: download the new APK and install it over the old one, your d
 - **Health Connect** (Android) and Apple Health
 - Languages: German, English (more welcome, see below)
 
-AI features (food photo, chat) are optional and use **your own** Anthropic API key, which stays on your device. Without a key you can paste answers from any AI app.
+AI features (food photo, chat) are optional and use **your own** API key, which stays on your device: **Google Gemini** (free up to a daily limit, key from [Google AI Studio](https://aistudio.google.com/apikey)), **OpenAI** or **Anthropic Claude** (both paid, usually a few cents a month). Note: on Gemini's free tier Google may use your inputs to improve its products. Without a key you can paste answers from any AI app.
 
 ## Privacy
 
-There is no OpenReta server. Data is stored only on your device (Android app) or in your browser (web app). Only if you use them: your own API key sends text or photos to Anthropic, barcode lookups go to Open Food Facts, cloud backup writes a file to your own Google Drive or iCloud Drive.
+There is no OpenReta server. Data is stored only on your device (Android app) or in your browser (web app). Only if you use them: your own API key sends text or photos to Google (Gemini), OpenAI or Anthropic (Claude), barcode lookups go to Open Food Facts, cloud backup writes a file to your own Google Drive or iCloud Drive.
 
 In the web app, data lives in the browser. Back up regularly (Settings, Back up) and add the app to your home screen, otherwise some browsers may clear it.
 
@@ -95,7 +95,7 @@ Kein Konto, kein Server, keine Werbung, kein Tracking. Alles bleibt auf deinem G
 
 ## Datenschutz
 
-Es gibt keinen OpenReta-Server. Die Daten liegen nur auf deinem Gerät bzw. in deinem Browser. Nur wenn du es nutzt: Dein eigener API-Schlüssel schickt Text oder Fotos an Anthropic, die Barcode-Suche fragt Open Food Facts, die Cloud-Sicherung legt eine Datei in deinem eigenen Google Drive oder iCloud Drive ab.
+Es gibt keinen OpenReta-Server. Die Daten liegen nur auf deinem Gerät bzw. in deinem Browser. Nur wenn du es nutzt: Dein eigener API-Schlüssel schickt Text oder Fotos an Google (Gemini, kostenlos bis zu einem Tageslimit), OpenAI oder Anthropic (Claude), die Barcode-Suche fragt Open Food Facts, die Cloud-Sicherung legt eine Datei in deinem eigenen Google Drive oder iCloud Drive ab.
 
 ## Mitmachen
 

@@ -1,0 +1,9 @@
+{
+  "name": "openreta-i18n",
+  "private": true,
+  "description": "Build-time translation of the OpenReta web app",
+  "dependencies": {
+    "acorn": "^8.12.0",
+    "acorn-walk": "^8.3.0"
+  }
+}

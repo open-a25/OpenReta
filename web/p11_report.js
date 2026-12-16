@@ -1,0 +1,218 @@
+/* ---------- Dateien als Binärdaten speichern (PDF) ---------- */
+function saveB64(name, mime, b64) {
+  return new Promise(async resolve => {
+    if (IS_APP && AndroidApp.saveBase64) { window.__onSaved = ok => resolve(!!ok); AndroidApp.saveBase64(name, mime, b64); return; }
+    const bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    const blob = new Blob([arr], {type: mime});
+    if (Cloud.downloads) { try { await Cloud.downloads.save({filename: name, data: blob}); return resolve(true); } catch (e) { if (e && e.code === 'declined') return resolve(false); } }
+    try { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); resolve(true); } catch (e) { resolve(false); }
+  });
+}
+
+/* ---------- Cloud-Sicherung: Google Drive (Android) oder iCloud Drive (iPhone) ---------- */
+const backupJson = () => JSON.stringify({...D, session: null, _app: 'OpenReta', _saved: Date.now()});
+const Backup = {
+  supported: () => IS_APP && typeof AndroidApp.backupStatus === 'function',
+  status() { try { return JSON.parse(AndroidApp.backupStatus()); } catch (e) { return {linked: false}; } },
+  where: () => IOS ? 'iCloud Drive' : 'Google Drive',
+  hash: () => { const s = backupJson().replace(/"_saved":\d+/, ''); let h = 0; for (let i = 0; i < s.length; i += 7) h = (h * 31 + s.charCodeAt(i)) | 0; return h + ':' + s.length; },
+  write(manual) {
+    return new Promise(resolve => {
+      if (!this.supported() || !this.status().linked) return resolve(false);
+      const h = this.hash();
+      if (!manual && D.settings.bkHash === h) return resolve(true);
+      window.__backupDone = ok => { if (ok) { D.settings.bkLast = Date.now(); D.settings.bkHash = h; save(); } else if (manual) toast('Sichern ging nicht. Ist der Speicher erreichbar?'); resolve(!!ok); };
+      AndroidApp.backupWrite(backupJson());
+    });
+  },
+  auto() { if (this.supported() && this.status().linked && Date.now() - (D.settings.bkLast || 0) > 20 * 60e3) this.write(false); }
+};
+function backupSheet() {
+  if (!Backup.supported()) {
+    sheet(`<div style="text-align:center"><span class="stepico" style="--c:var(--fat)">${ic('cloud')}</span></div><h2 class="sh" style="text-align:center;margin:10px 0 4px">Cloud-Sicherung</h2>
+      <p class="mute" style="text-align:center">${WEB ? 'In der Web-App liegen deine Daten schon in deinem Claude-Konto und sind überall gleich, wo du dich anmeldest.' : 'Hier kannst du deine Daten als Datei sichern und wieder laden.'}</p>
+      <button class="btn" id="bkExp">${ic('download')}Sicherung als Datei</button><button class="btn ghost" style="margin-top:10px" id="bkImp">${ic('upload')}Aus Datei laden</button><button class="btn ghost" style="margin-top:10px" data-close>Fertig</button>`);
+    $('#bkExp').onclick = () => $('#exportJ') ? $('#exportJ').click() : Native.save(`OpenReta-Sicherung-${toDateInput(Date.now())}.json`, 'application/json', backupJson()).then(ok => toast(ok ? 'Sicherung gespeichert' : 'Nicht gespeichert'));
+    $('#bkImp').onclick = importData;
+    return;
+  }
+  const st = Backup.status(), w = Backup.where();
+  sheet(`<div style="text-align:center"><span class="stepico" style="--c:${st.linked ? 'var(--teal)' : 'var(--fat)'}">${ic(st.linked ? 'circle-check' : 'cloud-upload')}</span></div>
+    <h2 class="sh" style="text-align:center;margin:10px 0 2px">${st.linked ? 'Automatisch gesichert' : `Mit ${w} sichern`}</h2>
+    <p class="small mute" style="text-align:center;margin:0 0 12px">${st.linked ? `${esc(st.name || w)}${D.settings.bkLast ? `<br>Zuletzt: ${fdate(D.settings.bkLast)}, ${ftime(D.settings.bkLast)}` : ''}` : 'Deine Daten bleiben bei dir. Die App legt eine Sicherungsdatei in deinem eigenen Speicher ab und hält sie automatisch aktuell.'}</p>
+    ${st.linked ? `${gBox('Die App aktualisiert die Datei, wenn du sie schließt oder wechselst. Auf einem neuen Handy: App installieren, beim Start „Aus Sicherung laden“ und die Datei wählen.', 'var(--teal)', 'refresh-cw')}
+      <button class="btn" style="--c:var(--teal)" id="bkNow">${ic('cloud-upload')}Jetzt sichern</button>
+      <button class="btn ghost" style="--c:var(--fat);margin-top:10px" id="bkRestore">${ic('cloud-download')}Aus der Cloud wiederherstellen</button>
+      <button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="bkOff">${ic('cloud-off')}Verbindung trennen</button>`
+    : `<ol class="gsteps"><li><span>Auf „Verbinden“ tippen.</span></li><li><span>${IOS ? 'Im Fenster <b>iCloud Drive</b> wählen, einen Ordner aussuchen und „Sichern“ tippen.' : 'Im Fenster links oben das Menü öffnen, <b>Google Drive</b> wählen, einen Ordner aussuchen und „Speichern“ tippen.'}</span></li><li><span>Fertig. Ab jetzt sichert die App automatisch.</span></li></ol>
+      <button class="btn" style="--c:var(--fat)" id="bkLink">${ic('cloud-upload')}Mit ${w} verbinden</button>
+      <button class="btn ghost" style="--c:var(--fat);margin-top:10px" id="bkImp">${ic('upload')}Vorhandene Sicherung laden</button>`}
+    <p class="small mute">Fotos sind nicht in der automatischen Sicherung, weil sie groß sind. Die sicherst du in den Einstellungen mit „Sicherung mit Fotos“.</p>
+    <button class="btn ghost" data-close>Fertig</button>`);
+  const link = $('#bkLink'); if (link) link.onclick = () => { window.__backupLinked = (ok, name) => { if (ok) { D.settings.bkLast = Date.now(); D.settings.bkHash = Backup.hash(); save(); toast(`Verbunden: ${name || w}`); Native.vibrate(40); } else toast('Nicht verbunden'); if (sheetOpen()) backupSheet(); }; AndroidApp.backupLink('OpenReta-Sicherung.json', backupJson()); };
+  const now = $('#bkNow'); if (now) now.onclick = async () => { if (await Backup.write(true)) { toast('Gesichert'); backupSheet(); } };
+  const rs = $('#bkRestore'); if (rs) rs.onclick = () => confirmSheet('Daten aus der Cloud-Sicherung laden? Was nur auf diesem Handy ist und noch nicht gesichert wurde, wird ersetzt.', 'Laden', () => { window.__onFile = t => { if (!t) { toast('Sicherung nicht lesbar'); return; } try { D = normalize(JSON.parse(t)); D.settings.bkHash = Backup.hash(); save(); render(); toast('Wiederhergestellt'); } catch (e) { toast('Die Datei passt nicht.'); } }; AndroidApp.backupRead(); }, 'var(--fat)');
+  const off = $('#bkOff'); if (off) off.onclick = () => confirmSheet('Verbindung trennen? Die Datei in der Cloud bleibt erhalten, wird aber nicht mehr aktualisiert.', 'Trennen', () => { AndroidApp.backupUnlink(); toast('Getrennt'); });
+  const imp = $('#bkImp'); if (imp) imp.onclick = importData;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { try { Backup.auto(); } catch (e) {} } });
+
+/* ---------- Verlaufsbericht als PDF ---------- */
+function reportSheet() {
+  let range = 90;
+  const draw = () => {
+    sheet(`<div style="text-align:center"><span class="stepico" style="--c:var(--ind)">${ic('file-heart')}</span></div>
+      <h2 class="sh" style="text-align:center;margin:10px 0 2px">Verlaufsbericht</h2>
+      <p class="small mute" style="text-align:center;margin:0 0 12px">Ein PDF mit deinen Einträgen, zum Mitnehmen, Mailen oder Drucken.</p>
+      <div class="section-title">Zeitraum</div>
+      <div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${[[28, '4 Wochen'], [90, '3 Monate'], [182, '6 Monate'], [0, 'Alles']].map(r => `<button aria-pressed="${range === r[0]}" data-rr="${r[0]}">${r[1]}</button>`).join('')}</div>
+      <div class="section-title">Enthalten</div>
+      ${[['rInj', 'Injektionen und Wirkstoffkurve', true], ['rW', 'Gewicht, Körperfett, Muskeln, Bauch', true], ['rCi', 'Befinden, Beschwerden, Ruhepuls', true], ['rFood', 'Ernährung im Schnitt', true], ['rSport', 'Training und Laufen', true], ['rNotes', 'Notizen aus dem Check-in', false]].map(x => fieldHtml({id: x[0], l: x[1], type: 'toggle', v: x[2]})).join('')}
+      ${gBox('Im Bericht steht, dass die Daten selbst erfasst sind und der Wirkstoff nicht zugelassen ist. So kann die Ärztin oder der Arzt alles richtig einordnen.', 'var(--ind)', 'info')}
+      <button class="btn" style="--c:var(--ind)" id="rGo">${ic('file-down')}PDF erstellen</button><button class="btn ghost" style="margin-top:10px" data-close>Abbrechen</button>`);
+    document.querySelectorAll('[data-rr]').forEach(b => b.onclick = () => { range = +b.dataset.rr; document.querySelectorAll('[data-rr]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    $('#rGo').onclick = async () => {
+      const opt = Object.fromEntries(['rInj', 'rW', 'rCi', 'rFood', 'rSport', 'rNotes'].map(k => [k, $('#f_' + k).checked]));
+      const btn = $('#rGo'); btn.disabled = true; btn.textContent = 'Wird erstellt …';
+      try {
+        const b64 = buildReport(range, opt);
+        const ok = await saveB64(`OpenReta-Bericht-${toDateInput(Date.now())}.pdf`, 'application/pdf', b64);
+        if (sheetOpen()) closeSheet(); toast(ok ? 'Bericht gespeichert' : 'Nicht gespeichert');
+      } catch (e) { console.error(e); toast('Bericht ging nicht: ' + e.message); btn.disabled = false; btn.textContent = 'PDF erstellen'; }
+    };
+  };
+  draw();
+}
+function buildReport(days, opt) {
+  const {jsPDF} = window.jspdf, doc = new jsPDF({unit: 'mm', format: 'a4'});
+  const W = 210, M = 16, CW = W - 2 * M, now = Date.now(), from = days ? dayStart(now - days * DAY) : Math.min(...[...D.inj, ...D.weights, ...D.foods, ...D.workouts, ...(D.checks || [])].map(x => x.d), now);
+  const inR = x => x.d >= from && x.d <= now + DAY, p = D.profile || {};
+  const IND = [97, 102, 245], TEAL = [22, 168, 150], ORA = [248, 131, 47], PRO = [236, 76, 106], INK = [23, 24, 44], MUTE = [106, 109, 134], LINE = [227, 229, 242];
+  let y = 0, page = 1;
+  const d = ts => new Date(ts).toLocaleDateString(LOC, {day: '2-digit', month: '2-digit', year: 'numeric'});
+  const n = (v, k = 1) => v == null || v === '' || isNaN(v) ? '' : Number(v).toLocaleString(LOC, {maximumFractionDigits: k});
+  const color = (c, what = 'text') => what === 'text' ? doc.setTextColor(...c) : what === 'fill' ? doc.setFillColor(...c) : doc.setDrawColor(...c);
+  const footer = () => { doc.setFontSize(8); color(MUTE); doc.text(`OpenReta Bericht, ${p.name ? p.name + ', ' : ''}erstellt am ${d(now)}`, M, 290); doc.text(`Seite ${page}`, W - M, 290, {align: 'right'}); };
+  const need = h => { if (y + h > 280) { footer(); doc.addPage(); page++; y = 18; } };
+  const h1 = (t, c = IND) => { need(16); y += 4; color(c, 'fill'); doc.roundedRect(M, y - 4.5, 3, 6.5, 1, 1, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); color(INK); doc.text(t, M + 6, y + .5); y += 8; doc.setFont('helvetica', 'normal'); };
+  const para = (t, size = 9.5, c = INK) => { doc.setFontSize(size); color(c); const lines = doc.splitTextToSize(t, CW); need(lines.length * size * .42 + 2); doc.text(lines, M, y); y += lines.length * size * .42 + 2; };
+  const kv = items => { const cw = CW / items.length; need(16); items.forEach(([l, v], i) => { const x = M + i * cw; color([244, 245, 252], 'fill'); doc.roundedRect(x, y, cw - 3, 14, 2, 2, 'F'); doc.setFontSize(7.5); color(MUTE); doc.text(l, x + 3, y + 5); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); color(INK); doc.text(String(v || '–'), x + 3, y + 11); doc.setFont('helvetica', 'normal'); }); y += 18; };
+  const table = (head, rows, widths) => {
+    const tw = widths.reduce((a, b) => a + b, 0), sc = CW / tw, ws = widths.map(w => w * sc);
+    const row = (cells, bold, fill) => { need(7); if (fill) { color(fill, 'fill'); doc.rect(M, y - 4.2, CW, 6.2, 'F'); } doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(8.5); color(bold ? MUTE : INK); let x = M; cells.forEach((c, i) => { const t = doc.splitTextToSize(String(c ?? ''), ws[i] - 2)[0] || ''; doc.text(t, x + 1.5, y); x += ws[i]; }); y += 6.2; };
+    row(head, true, [244, 245, 252]); rows.forEach((r, i) => row(r, false, i % 2 ? [250, 250, 254] : null)); doc.setFont('helvetica', 'normal'); y += 2;
+  };
+  const chart = (pts, c, label, opts = {}) => {
+    if (pts.length < 2) return; need(48); const H = 36, x0 = M, x1 = M + CW, y0 = y, y1 = y + H;
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]); let mn = Math.min(...ys), mx = Math.max(...ys); if (opts.zero) mn = 0; const pad = (mx - mn) * .12 || 1; mn -= opts.zero ? 0 : pad; mx += pad;
+    const X = v => x0 + (v - xs[0]) / ((xs[xs.length - 1] - xs[0]) || 1) * (x1 - x0), Y = v => y1 - (v - mn) / (mx - mn) * H;
+    color(LINE, 'draw'); doc.setLineWidth(.2); for (let k = 0; k <= 3; k++) { const yy = y0 + H * k / 3; doc.line(x0, yy, x1, yy); doc.setFontSize(7); color(MUTE); doc.text(n(mx - (mx - mn) * k / 3, 1), x1 + 1, yy + 1); }
+    color(c, 'draw'); doc.setLineWidth(.7);
+    if (opts.bars) pts.forEach(q => { color(c, 'fill'); const bx = X(q[0]); doc.rect(bx - .9, Y(q[1]), 1.8, y1 - Y(q[1]), 'F'); });
+    else { for (let k = 1; k < pts.length; k++) doc.line(X(pts[k - 1][0]), Y(pts[k - 1][1]), X(pts[k][0]), Y(pts[k][1])); color(c, 'fill'); pts.forEach(q => doc.circle(X(q[0]), Y(q[1]), .7, 'F')); }
+    doc.setFontSize(7); color(MUTE); doc.text(d(xs[0]), x0, y1 + 4); doc.text(d(xs[xs.length - 1]), x1, y1 + 4, {align: 'right'}); doc.text(label, (x0 + x1) / 2, y1 + 4, {align: 'center'}); y = y1 + 9;
+  };
+
+  /* Kopf */
+  color(IND, 'fill'); doc.rect(0, 0, W, 30, 'F'); color([168, 85, 247], 'fill'); doc.rect(0, 27, W, 3, 'F');
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(20); doc.text('Verlaufsbericht', M, 14);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(`${p.name ? p.name + ', ' : ''}Zeitraum ${d(from)} bis ${d(now)}`, M, 22);
+  y = 38;
+  para('Selbst erfasste Daten aus der App OpenReta. Es handelt sich nicht um Messwerte einer Praxis. Der Wirkstoff Retatrutide ist nicht zugelassen. Wirkstoffmengen im Körper sind Schätzungen aus einem Rechenmodell.', 8.5, MUTE);
+  const lw = lastW(), a = age(), bmi = lw && p.height ? lw.kg / (p.height / 100) ** 2 : null;
+  h1('Profil'); kv([['Alter', a ? `${a} Jahre` : ''], ['Geschlecht', p.sex === 'w' ? 'weiblich' : 'männlich'], ['Größe', p.height ? `${p.height} cm` : ''], ['BMI aktuell', bmi ? n(bmi) : '']]);
+
+  if (opt.rInj) {
+    const inj = D.inj.filter(inR);
+    h1('Injektionen', IND);
+    if (!inj.length) para('Keine Injektionen im Zeitraum.', 9, MUTE);
+    else {
+      const wk = Math.max((now - from) / (7 * DAY), 1), ks = CMP_KEYS.filter(k => inj.some(i => cmpOf(i) === k)), multi = ks.length > 1;
+      const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+      for (const k of ks) {
+        const ik = inj.filter(i => cmpOf(i) === k), total = sum(ik, 'mg'), col = multi ? rgb(CMPS[k].c) : IND;
+        if (multi || k !== 'reta') para(CMPS[k].n, 11, col);
+        kv([['Anzahl', ik.length], ['Gesamt', `${n(total, 2)} mg`], ['Pro Woche im Schnitt', `${n(total / wk, 2)} mg`], ['Letzte', d(ik[ik.length - 1].d)]]);
+        chart(ik.map(i => [i.d, i.mg]), col, 'Dosis je Injektion (mg)', {bars: true, zero: true});
+        const curve = []; for (let t = from; t <= now; t += Math.max(DAY / 2, (now - from) / 120)) curve.push([t, level(t, k)]);
+        chart(curve, multi ? col : [157, 92, 240], 'Geschätzte Menge im Körper (mg)', {zero: true});
+      }
+      if (multi) table(['Datum', 'Uhrzeit', 'Wirkstoff', 'Dosis', 'Einheiten', 'Stelle', 'Notiz'], inj.slice().reverse().map(i => [d(i.d), ftime(i.d), CMPS[cmpOf(i)].s, `${n(i.mg, 2)} mg`, i.units ? n(i.units) : '', i.site || '', i.note || '']), [20, 12, 14, 16, 14, 26, 36]);
+      else table(['Datum', 'Uhrzeit', 'Dosis', 'Einheiten', 'Stelle', 'Notiz'], inj.slice().reverse().map(i => [d(i.d), ftime(i.d), `${n(i.mg, 2)} mg`, i.units ? n(i.units) : '', i.site || '', i.note || '']), [22, 14, 16, 16, 30, 40]);
+    }
+    const sk = D.skips.filter(x => (x.until || now) >= from && x.d <= now);
+    if (sk.length) table(['Ausgelassen oder Pause', 'Bis', 'Grund', 'Notiz'], sk.slice().reverse().map(x => [`${d(x.d)}, ${x.kind === 'pause' ? 'Pause' : 'Ausgelassen'}`, x.until ? d(x.until) : x.kind === 'pause' ? 'offen' : '', skipReason(x.reason), x.note || '']), [44, 22, 32, 40]);
+  }
+  if (opt.rW) {
+    const ws = D.weights.filter(inR);
+    h1('Gewicht und Körper', TEAL);
+    if (!ws.length) para('Keine Messungen im Zeitraum.', 9, MUTE);
+    else {
+      const f = ws[0], l = ws[ws.length - 1], wk = Math.max((l.d - f.d) / (7 * DAY), 1), ch = l.kg - f.kg;
+      kv([['Start', `${n(f.kg)} kg`], ['Aktuell', `${n(l.kg)} kg`], ['Veränderung', `${ch > 0 ? '+' : ''}${n(ch)} kg (${ch > 0 ? '+' : ''}${n(ch / f.kg * 100)} %)`], ['Pro Woche', `${n(ch / wk, 2)} kg`]]);
+      chart(ws.map(x => [x.d, x.kg]), TEAL, 'Gewicht (kg)');
+      if (ws.filter(x => x.bf).length >= 2) chart(ws.filter(x => x.bf).map(x => [x.d, x.bf]), ORA, 'Körperfett (%)');
+      table(['Datum', 'Gewicht', 'Körperfett', 'Muskeln', 'Bauch', 'Hüfte'], ws.slice().reverse().slice(0, 30).map(x => [d(x.d), `${n(x.kg)} kg`, x.bf ? `${n(x.bf)} %` : '', x.mu ? `${n(x.mu)} kg` : '', x.waist ? `${n(x.waist)} cm` : '', x.hip ? `${n(x.hip)} cm` : '']), [24, 20, 20, 20, 18, 18]);
+    }
+  }
+  if (opt.rCi) {
+    const cs = (D.checks || []).filter(inR);
+    h1('Befinden und Beschwerden', PRO);
+    if (!cs.length) para('Keine Check-ins im Zeitraum.', 9, MUTE);
+    else {
+      const avg = k => { const v = cs.map(c => c[k]).filter(Boolean); return v.length ? n(sum(v.map(x => ({x})), 'x') / v.length) : '–'; };
+      const rh = cs.filter(c => c.rhr);
+      kv([['Check-ins', cs.length], ['Stimmung (1 bis 5)', avg('mood')], ['Energie (1 bis 5)', avg('energy')], ['Ruhepuls im Schnitt', rh.length ? `${n(sum(rh, 'rhr') / rh.length, 0)} bpm` : '–']]);
+      const fr = SYMS.map(([k, l]) => [l, cs.filter(c => c.sym?.[k]).length, cs.filter(c => c.sym?.[k] === 2).length]).filter(x => x[1]).sort((a2, b) => b[1] - a2[1]);
+      if (fr.length) table(['Beschwerde', 'Tage', 'davon stark', 'Anteil der Check-ins'], fr.map(x => [x[0], x[1], x[2], `${n(x[1] / cs.length * 100, 0)} %`]), [40, 16, 20, 30]);
+      else para('Keine Beschwerden eingetragen.', 9, MUTE);
+      if (rh.length >= 2) chart(rh.map(c => [c.d, c.rhr]), PRO, 'Ruhepuls (bpm)');
+      if (opt.rNotes) { const notes = cs.filter(c => c.note); if (notes.length) table(['Datum', 'Notiz'], notes.slice().reverse().map(c => [d(c.d), c.note]), [22, 100]); }
+    }
+  }
+  if (opt.rFood) {
+    const fs = D.foods.filter(inR), fd = [...new Set(fs.map(x => dayKey(x.d)))];
+    h1('Ernährung', ORA);
+    if (!fd.length) para('Keine Mahlzeiten im Zeitraum.', 9, MUTE);
+    else kv([['Tage mit Einträgen', fd.length], ['kcal pro Tag', n(sum(fs, 'kcal') / fd.length, 0)], ['Eiweiß pro Tag', `${n(sum(fs, 'p') / fd.length, 0)} g`], ['Fett pro Tag', `${n(sum(fs, 'f') / fd.length, 0)} g`]]);
+  }
+  if (opt.rSport) {
+    const wo = D.workouts.filter(inR), wk = Math.max((now - from) / (7 * DAY), 1);
+    h1('Training', [157, 92, 240]);
+    if (!wo.length) para('Kein Training im Zeitraum.', 9, MUTE);
+    else {
+      const kr = wo.filter(w => w.kind === 'kraft'), lf = wo.filter(w => w.kind === 'lauf'), ak = wo.filter(w => w.kind === 'akt');
+      kv([['Krafttrainings', `${kr.length} (${n(kr.length / wk)} pro Woche)`], ['Läufe', `${lf.length}, ${n(sum(lf, 'km'))} km`], ['Andere', ak.length], ['Verbrannt', `${n(wo.reduce((s2, w) => s2 + burned(w), 0), 0)} kcal`]]);
+    }
+  }
+  footer();
+  return doc.output('datauristring').split(',')[1];
+}
+
+/* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
+const APP_VERSION = '1.9';
+function aboutSheet() {
+  sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
+    <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Kostenlos, ohne Werbung, von Nutzern für Nutzer.</p>
+    <div class="guide">
+      <details open><summary>${tile('shield-alert', 'var(--pro)')}<div><b>Wichtiger Hinweis</b><span>Keine Medizin, keine Beratung</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(['OpenReta ist ein privates Hilfsmittel zum Aufschreiben. Es ist <b>kein Medizinprodukt</b> und ersetzt keine ärztliche Beratung.', 'Die App gibt <b>keine Dosisempfehlungen</b>. Werte wie „Menge im Körper“ oder Kalorien sind Schätzungen.', 'Retatrutide ist <b>nicht zugelassen</b>. Die Nutzung erfolgt auf eigene Verantwortung. Sprich mit einer Ärztin oder einem Arzt.', 'Nur für Erwachsene ab 18 Jahren.', 'Für Fehler in Berechnungen oder Inhalten wird keine Haftung übernommen.'], 'info', 'var(--pro)')}</div></details>
+      <details><summary>${tile('lock', 'var(--teal)')}<div><b>Datenschutz</b><span>Deine Daten bleiben bei dir</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(['Alle Einträge liegen <b>nur auf deinem Gerät</b>. Es gibt keinen OpenReta-Server und kein Konto.', 'Cloud-Sicherung: Wenn du sie einschaltest, legt die App eine Datei in <b>deinem</b> Google Drive oder iCloud Drive ab.', 'KI (Foto, Chat): Nur wenn du einen eigenen API-Schlüssel einträgst, gehen Text oder Foto direkt an Anthropic. In der Web-App in Claude läuft das über dein Claude-Konto.', 'Barcode-Suche: Die Nummer des Produkts geht an Open Food Facts.', 'Health Connect und Apple Health nur, wenn du es erlaubst.', 'Löschen: Einstellungen, ganz unten „Alle Daten löschen“.'], 'check', 'var(--teal)')}</div></details>
+      <details><summary>${tile('github', 'var(--ind)')}<div><b>Open Source</b><span>Offener Code, mitmachen erwünscht</span></div>${ic('chevron-down')}</summary><div class="gbody"><p class="small" style="margin:0 0 6px">Nicht kommerzielles Projekt ohne Gewinnabsicht. Der Code ist offen unter GPL-3.0. Fehler, Ideen und Übersetzungen gern auf GitHub.</p><p class="small" style="margin:0"><b>github.com/open-a25/OpenReta</b></p></div></details>
+      <details><summary>${tile('book-open', 'var(--vio)')}<div><b>Lizenzen</b><span>Verwendete freie Software</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(['<b>Lucide Icons</b>, ISC-Lizenz, Copyright Lucide Contributors', '<b>Nunito</b> (Schrift), SIL Open Font License 1.1, Copyright The Nunito Project Authors', '<b>ZXing</b> (Barcode), Apache License 2.0', '<b>jsPDF</b> (PDF), MIT-Lizenz, Copyright James Hall und yWorks GmbH', '<b>Open Food Facts</b> (Produktdaten), Open Database License (ODbL)', 'Medizinische Inhalte im Anfänger-Guide zusammengefasst aus dem Beginner’s Guide 2026 der Community r/Retatrutide und den dort genannten Studien (u. a. TRIUMPH-1).'], 'check', 'var(--vio)')}</div></details>
+    </div>
+    <button class="btn" style="margin-top:10px" data-close>Fertig</button>`);
+}
+
+
+/* 18+ und Hinweis bestätigen, einmal */
+function consentSheet(then) {
+  sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
+    <h2 class="sh" style="text-align:center;margin:10px 0 4px">Kurz vorab</h2>
+    ${gList(['OpenReta ist ein Tagebuch zum Aufschreiben, <b>keine medizinische Beratung</b> und kein Medizinprodukt.', 'Die App gibt <b>keine Dosisempfehlungen</b>. Berechnungen sind Schätzungen.', 'Retatrutide ist nicht zugelassen. Die Nutzung erfolgt auf eigene Verantwortung, am besten ärztlich begleitet.', 'Deine Daten bleiben auf deinem Gerät.'], 'info', 'var(--ind)')}
+    <label class="f" for="f_c18" style="margin-top:8px"><span>Ich bin mindestens <b>18 Jahre</b> alt und habe die Hinweise gelesen.</span><input id="f_c18" type="checkbox" class="sw"></label>
+    <button class="btn" style="--c:var(--teal)" id="c18Ok" disabled>${ic('check')}Verstanden</button>
+    <button class="btn ghost" style="margin-top:10px" id="c18Info">${ic('info')}Mehr zu Datenschutz und Lizenzen</button>`, {lock: true});
+  $('#f_c18').onchange = () => { $('#c18Ok').disabled = !$('#f_c18').checked; };
+  $('#c18Ok').onclick = () => { D.settings.consent = Date.now(); save(); closeSheet(); if (then) then(); };
+  $('#c18Info').onclick = () => { aboutSheet(); const b = $('.sheet [data-close]'); if (b) b.onclick = e => { e.stopPropagation(); consentSheet(then); }; };
+}

@@ -1,0 +1,516 @@
+const DATA = __DATA__;
+const DAY = 864e5;
+/* Sprache: wird beim Bauen je Sprachpaket eingesetzt */
+const LANG = '__LANG__' === '__' + 'LANG__' ? 'de' : '__LANG__';
+const LOC = {de: 'de-DE', en: 'en-GB', fr: 'fr-FR', es: 'es-ES', ru: 'ru-RU', ar: 'ar-u-nu-latn', zh: 'zh-CN'}[LANG] || 'de-DE';
+const DEC = (1.5).toLocaleString(LOC).replace(/\d/g, '');
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const fmt = (n, d = 1) => Number(n || 0).toLocaleString(LOC, {maximumFractionDigits: d, minimumFractionDigits: 0});
+const fdate = ts => new Date(ts).toLocaleDateString(LOC, {weekday: 'short', day: 'numeric', month: 'short'});
+const ftime = ts => new Date(ts).toLocaleTimeString(LOC, {hour: '2-digit', minute: '2-digit'});
+const ic = (n, c) => `<i data-lucide="${n}"${c ? ` style="color:${c}"` : ''}></i>`;
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? null : n; };
+const dayStart = ts => { const d = new Date(ts); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const weekStart = ts => { const d = new Date(dayStart(ts)); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return d.getTime(); };
+const pad2 = n => String(n).padStart(2, '0');
+const toLocalInput = ts => { const d = new Date(ts); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const toDateInput = ts => toLocalInput(ts).slice(0, 10);
+const sum = (arr, k) => arr.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+
+/* ---------- Android-Anbindung ---------- */
+const IS_APP = typeof window.AndroidApp !== 'undefined';
+const IOS = IS_APP && window.AndroidApp.platform === 'ios';
+const HCN = IOS ? 'Apple Health' : 'Health Connect';
+/* Web-App in Claude: window.claude bietet Online-Speicher, Claude für Foto und Chat, Fotos und Downloads */
+const WEB = !IS_APP && !!(window.claude && typeof window.claude.use === 'function');
+const Cloud = {db: null, base: null, ready: false, state: WEB ? 'loading' : 'local', synced: {}, chain: Promise.resolve(), timer: null, sample: null, assets: null, downloads: null, limits: null, warned: false};
+const Native = {
+  schedule(id, at, title, text) { try { if (IS_APP) AndroidApp.schedule(id, at, title, text); } catch (e) {} },
+  cancel(id) { try { if (IS_APP) AndroidApp.cancel(id); } catch (e) {} },
+  vibrate(ms) { try { IS_APP ? AndroidApp.vibrate(ms) : navigator.vibrate && navigator.vibrate(ms); } catch (e) {} },
+  askNotify() { try { if (IS_APP) AndroidApp.requestNotifications(); } catch (e) {} },
+  url(u) { try { IS_APP ? AndroidApp.openUrl(u) : window.open(u, '_blank'); } catch (e) {} },
+  save(name, mime, text) {
+    if (Cloud.downloads) return Cloud.downloads.save({filename: name, data: text}).then(() => true, e => { if (e && e.code !== 'declined') toast('Speichern ging hier nicht: ' + (e.message || e.code)); return false; });
+    return new Promise(resolve => {
+      if (IS_APP) { window.__onSaved = ok => resolve(!!ok); AndroidApp.saveFile(name, mime, text); return; }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], {type: mime}));
+      a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      resolve(true);
+    });
+  },
+  open() {
+    return new Promise(resolve => {
+      if (IS_APP) { window.__onFile = t => resolve(t); AndroidApp.openFile(); return; }
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+      inp.onchange = () => { const f = inp.files[0]; if (!f) return resolve(null); const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.readAsText(f); };
+      inp.click();
+    });
+  }
+};
+
+/* Netzwerk: in der App über Android (keine CORS-Grenzen), im Browser über fetch */
+let httpSeq = 0; const httpWait = {};
+window.__http = (id, status, text) => { const r = httpWait[id]; if (r) { delete httpWait[id]; r({status, text}); } };
+async function xfetch(url, {method = 'GET', headers = {}, body = ''} = {}) {
+  if (IS_APP && AndroidApp.http) {
+    const id = ++httpSeq;
+    const r = await new Promise(resolve => { httpWait[id] = resolve; AndroidApp.http(id, method, url, JSON.stringify(headers), body || ''); });
+    if (r.status === 0) throw new Error('Failed to fetch');
+    return {ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(r.text)};
+  }
+  return fetch(url, {method, headers, body: body || undefined});
+}
+
+/* ---------- Daten ---------- */
+const KEY = 'reta.v1';
+const defaults = () => ({
+  v: 1,
+  profile: null,
+  settings: {half: 6, interval: 7, remind: true, remindHour: 9, apiKey: '', model: 'claude-sonnet-5-5', runsPerWeek: 2, runMinutes: 30, health: false, addSport: true},
+  goals: {kcal: 2000, p: 140, c: 0, f: 0},
+  inj: [], vials: [], outs: [], weights: [], foods: [], favs: [], workouts: [], photos: [], checks: [], skips: [],
+  train: {mode: 1, pick: ['ruecken', 'bizeps'], cdur: 60, dur: 60, days: 3, level: 0, equip: 0, dayIndex: 0, swaps: {}, warmup: 1, rir: 1, deloadEvery: 8, deloadDone: 0, deloadUntil: 0, deloadWeek: 0},
+  calc: {vial: 10, water: 2, dose: 2},
+  hc: {last: 0, seen: [], pushed: false},
+  steps: {},
+  session: null
+});
+function normalize(x) {
+  const d = defaults();
+  if (!x || typeof x !== 'object') return d;
+  for (const k of Object.keys(d)) {
+    if (x[k] === undefined) continue;
+    d[k] = (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && x[k] && typeof x[k] === 'object') ? {...d[k], ...x[k]} : x[k];
+  }
+  for (const k of ['inj', 'vials', 'outs', 'weights', 'foods', 'favs', 'workouts', 'photos', 'checks', 'skips']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['inj', 'outs', 'weights', 'foods', 'workouts', 'checks', 'skips']) d[k].sort((a, b) => a.d - b.d);
+  return d;
+}
+let D;
+try { D = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { D = defaults(); }
+let storageWarned = false;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast('Speicher voll. Bitte Daten sichern und alte Fotos löschen.'); } }
+  syncReminder(); syncExpReminder(); syncPhotoReminder();
+  if (Cloud.ready) { clearTimeout(Cloud.timer); Cloud.timer = setTimeout(cloudFlush, 700); }
+}
+
+/* ---------- Online-Speicher (nur Web-App) ---------- */
+const LISTS = ['inj', 'vials', 'outs', 'weights', 'foods', 'favs', 'workouts', 'photos', 'checks', 'skips'];
+const MAINKEYS = ['v', 'profile', 'settings', 'goals', 'train', 'calc', 'hc', 'session'];
+function cloudDocs() {
+  const docs = {main: JSON.stringify(Object.fromEntries(MAINKEYS.map(k => [k, D[k] ?? null])))};
+  for (const k of LISTS) for (const it of D[k] || []) { if (!it.id) it.id = uid(); docs[`${k}/${it.id}`] = JSON.stringify(it); }
+  return docs;
+}
+const cloudRef = key => key === 'main' ? Cloud.db.doc(Cloud.base) : Cloud.db.doc(Cloud.base).collection(key.split('/')[0]).doc(key.split('/')[1]);
+function cloudFlush() {
+  if (!Cloud.ready) return;
+  const docs = cloudDocs(), jobs = [];
+  for (const [k, v] of Object.entries(docs)) if (Cloud.synced[k] !== v) jobs.push([k, v]);
+  for (const k of Object.keys(Cloud.synced)) if (!(k in docs)) jobs.push([k, null]);
+  for (const [k, v] of jobs) {
+    Cloud.chain = Cloud.chain.then(async () => {
+      try {
+        if (v === null) await cloudRef(k).delete(); else await cloudRef(k).set(JSON.parse(v));
+        if (v === null) delete Cloud.synced[k]; else Cloud.synced[k] = v;
+      } catch (e) {
+        if (!Cloud.warned) { Cloud.warned = true; toast(e && e.code === 'quota_exceeded' ? 'Online-Speicher ist voll. Alte Einträge löschen hilft.' : 'Online speichern hat nicht geklappt. Neuer Versuch bei der nächsten Änderung.'); setTimeout(() => { Cloud.warned = false; }, 20000); }
+      }
+    });
+  }
+}
+async function cloudInit() {
+  if (!WEB) return;
+  claude.use('sample').then(s => { Cloud.sample = s; if (s) s.limits().then(l => { Cloud.limits = l; }).catch(() => {}); }).catch(() => {});
+  claude.use('assets').then(a => { Cloud.assets = a; }).catch(() => {});
+  claude.use('downloads').then(d => { Cloud.downloads = d; }).catch(() => {});
+  let db = null, user = null, id = null;
+  try { [db, user] = await Promise.all([claude.use('db'), claude.use('user')]); id = user ? await user.id() : null; } catch (e) {}
+  if (!db || !id) { Cloud.state = 'local'; render(); if (!D.profile) startOnboarding(); return; }
+  Cloud.db = db; Cloud.base = `data/users/${id}/main`;
+  const slow = setTimeout(() => { if (!Cloud.ready) { Cloud.state = 'slow'; render(); } }, 10000);
+  try {
+    const main = await db.doc(Cloud.base).get();
+    const lists = {}; let cached = main.metadata.fromCache;
+    for (const k of LISTS) { const s = await db.doc(Cloud.base).collection(k).get(); cached = cached || s.metadata.fromCache; lists[k] = s.docs.map(d => ({...d.data()})); }
+    const hasCloud = main.exists || LISTS.some(k => lists[k].length);
+    if (hasCloud) {
+      D = normalize({...(main.exists ? main.data() : {}), ...lists});
+      planCache = {}; customCache = {};
+      Cloud.synced = cloudDocs();
+    } else if (cached) {
+      Cloud.state = 'slow'; render(); clearTimeout(slow);
+      setTimeout(cloudInit, 4000); return;
+    } else {
+      Cloud.synced = {};
+    }
+    clearTimeout(slow);
+    Cloud.ready = true; Cloud.state = 'cloud';
+    try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {}
+    render();
+    if (!hasCloud && D.profile) cloudFlush();
+    if (!D.profile) startOnboarding();
+  } catch (e) {
+    clearTimeout(slow); Cloud.state = 'local'; render(); toast('Online-Speicher nicht erreichbar. Änderungen bleiben vorerst auf diesem Gerät.');
+    if (!D.profile) startOnboarding();
+  }
+}
+const U = {tab: 'home', sub: 'kraft', bodyMetric: 'kg', foodDay: 0, stream: null, scanTimer: null};
+const commit = () => { save(); render(); };
+function toast(t) {
+  const old = $('.toast'); if (old) old.remove();
+  const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d);
+  setTimeout(() => d.remove(), 2600);
+}
+
+/* ---------- Health Connect (Android 14 und neuer) ---------- */
+let hcSeq = 0; const hcWait = {};
+window.__healthDone = (id, ok, msg) => { const r = hcWait[id]; if (r) { delete hcWait[id]; r({ok, msg}); } };
+const HC = {
+  supported: () => IS_APP && typeof AndroidApp.healthStatus === 'function',
+  status() { try { return JSON.parse(AndroidApp.healthStatus()); } catch (e) { return {available: false, granted: []}; } },
+  call(fn, ...args) { const id = ++hcSeq; return new Promise(res => { hcWait[id] = res; try { AndroidApp[fn](id, ...args); } catch (e) { delete hcWait[id]; res({ok: false, msg: e.message}); } }); },
+  on: () => !!D.settings.health && HC.supported()
+};
+const MEAL_HC = {'Frühstück': 1, 'Mittagessen': 2, 'Abendessen': 3, 'Snack': 4};
+const hcWeight = w => ({type: 'weight', id: w.id, t: w.d, kg: w.kg, bf: w.bf ?? null});
+const hcFood = f => ({type: 'food', id: f.id, t: f.d, kcal: f.kcal || 0, p: f.p || 0, c: f.c || 0, f: f.f || 0, name: f.n, meal: MEAL_HC[f.meal] || 0});
+const hcWorkout = w => w.kind === 'lauf' ? {type: 'run', id: w.id, t: w.d, end: w.d + (w.min || 1) * 60000, km: w.km || 0, kcal: burned(w), title: w.tread ? 'Laufband' : 'Lauf', sport: w.tread ? 'treadmill' : ''} : {type: 'workout', id: w.id, t: w.d, end: w.d + (w.min || 1) * 60000, kcal: burned(w), title: w.title || 'Krafttraining', sport: w.kind === 'akt' ? 'other' : ''};
+function hcPush(entries) {
+  entries = entries.filter(Boolean);
+  if (!HC.on() || !entries.length) return Promise.resolve({ok: true, msg: '0'});
+  return HC.call('healthWrite', JSON.stringify(entries)).then(r => { if (!r.ok) console.warn(HCN, r.msg); return r; });
+}
+function hcDel(type, id) { if (HC.on()) HC.call('healthDelete', type, id); }
+async function hcSyncAll() {
+  const r = await hcPush([...D.weights.filter(w => w.src !== 'hc').map(hcWeight), ...D.foods.filter(f => f.d > Date.now() - 90 * DAY).map(hcFood), ...D.workouts.map(hcWorkout)]);
+  if (r.ok) { D.hc.pushed = true; save(); }
+  return r;
+}
+async function hcPull(manual) {
+  if (!HC.on()) return;
+  const st = HC.status();
+  if (!st.granted?.includes('READ_WEIGHT') && !st.granted?.includes('READ_STEPS')) { if (manual) toast(`Lesen ist in ${HCN} nicht erlaubt.`); return; }
+  const since = D.hc.last ? D.hc.last - 3 * DAY : Date.now() - 365 * DAY;
+  const r = await HC.call('healthRead', since);
+  if (!r.ok) { if (manual) toast(`${HCN}: ` + r.msg); return; }
+  let data; try { data = JSON.parse(r.msg); } catch (e) { return; }
+  const seen = new Set(D.hc.seen); let added = 0, upd = 0;
+  for (const w of data.weights || []) {
+    if (w.pkg === data.self || seen.has(w.id)) continue;
+    seen.add(w.id);
+    if (D.weights.some(x => Math.abs(x.d - w.t) < 10 * 60e3 && Math.abs(x.kg - w.kg) < .06)) continue;
+    D.weights.push({id: 'hc' + uid(), d: w.t, kg: Math.round(w.kg * 10) / 10, src: 'hc'}); added++;
+  }
+  D.weights.sort((a, b) => a.d - b.d);
+  for (const f of data.fat || []) {
+    const key = 'bf' + f.id;
+    if (f.pkg === data.self || seen.has(key)) continue;
+    seen.add(key);
+    const near = D.weights.filter(x => Math.abs(x.d - f.t) < 30 * 60e3).sort((a, b) => Math.abs(a.d - f.t) - Math.abs(b.d - f.t))[0];
+    if (near && near.bf == null) { near.bf = Math.round(f.bf * 10) / 10; upd++; }
+  }
+  if (Array.isArray(data.steps)) {
+    if (!D.steps || typeof D.steps !== 'object') D.steps = {};
+    for (const x of data.steps) if (x && x.t) D.steps[dayKey(x.t)] = Math.round(+x.n || 0);
+    const keep = dayKey(Date.now() - 180 * DAY);
+    for (const k of Object.keys(D.steps)) if (k < keep) delete D.steps[k];
+  }
+  D.hc.seen = [...seen].slice(-4000); D.hc.last = Date.now();
+  commit();
+  if (added || upd) toast(`Aus ${HCN}: ${added} ${added === 1 ? 'Messung' : 'Messungen'}${upd ? `, ${upd}× Körperfett` : ''}`);
+  else if (manual) toast(`${HCN}: nichts Neues`);
+}
+window.__healthStatus = st => {
+  const n = (st.granted || []).length;
+  if (!st.available) { toast(IOS ? 'Health ist auf diesem Gerät nicht verfügbar.' : 'Health Connect ist auf diesem Handy nicht eingebaut (ab Android 14).'); return; }
+  toast(n ? `${HCN} verbunden${IOS ? '' : ` (${n} von 9 Freigaben)`}` : 'Keine Freigabe erteilt');
+  if (n) { D.settings.health = true; save(); hcSyncAll(); hcPull(false); }
+  if ($('#hcBox')) $('#hcBox').innerHTML = hcBoxHtml();
+};
+function hcBoxHtml() {
+  if (!HC.supported()) return '<p class="small mute">Die Verbindung zu Health gibt es nur in der App auf dem Handy.</p>';
+  const st = HC.status(), n = (st.granted || []).length;
+  if (!st.available) return IOS ? '<p class="small mute">Health ist auf diesem Gerät nicht verfügbar.</p>' : `<p class="small mute">Health Connect ist auf diesem Handy nicht eingebaut. Das geht ab Android 14 (du hast Android-API ${st.sdk || '?'}).</p>`;
+  return `<div class="row between" style="margin-bottom:10px"><b>${D.settings.health && n ? 'Verbunden' : 'Nicht verbunden'}</b>${IOS ? '' : chip(`${n} von 9 Freigaben`, n >= 9 ? 'check' : 'info', n >= 9 ? 'var(--teal)' : 'var(--ora)')}</div>
+    ${IOS && n ? '<p class="small mute" style="margin-top:0">Freigaben änderst du in der Health-App unter Teilen > Apps > OpenReta.</p>' : ''}<p class="small mute" style="margin-top:0">Schreibt Gewicht, Körperfett, Mahlzeiten, Krafttrainings, Läufe und verbrannte Kalorien nach ${HCN}. Liest Gewicht und Körperfett, z. B. von deiner Waagen-App, und deine Schritte.</p>${D.settings.health && n && !st.granted.includes('READ_STEPS') ? `<p class="small" style="margin-top:0;color:var(--ora);font-weight:800">Schritte sind noch nicht freigegeben. Tipp auf „${IOS ? 'Health öffnen' : 'Freigaben'}“ und erlaube Schritte.</p>` : ''}
+    <div class="two" style="margin-bottom:10px"><button class="btn ghost" style="--c:var(--teal)" id="hcConnect">${ic('heart-pulse')}${n ? (IOS ? 'Health öffnen' : 'Freigaben') : 'Verbinden'}</button><button class="btn ghost" style="--c:var(--teal)" id="hcSync" ${D.settings.health && n ? '' : 'disabled'}>${ic('refresh-cw')}Abgleichen</button></div>
+    ${D.settings.health && n ? `<button class="chip preset" style="--c:var(--mute);margin-bottom:10px" id="hcOff">Verbindung in der App ausschalten</button>` : ''}`;
+}
+
+/* ---------- BMI ---------- */
+const bmiOf = kg => D.profile?.height && kg ? kg / (D.profile.height / 100) ** 2 : null;
+const bmiCat = b => b == null ? null : b < 18.5 ? ['Untergewicht', 'var(--fat)'] : b < 25 ? ['Normalgewicht', 'var(--teal)'] : b < 30 ? ['Übergewicht', 'var(--carb)'] : b < 35 ? ['Adipositas Grad 1', 'var(--ora)'] : b < 40 ? ['Adipositas Grad 2', 'var(--pro)'] : ['Adipositas Grad 3', 'var(--pro)'];
+function bmiBar(b) {
+  if (b == null) return '';
+  const lo = 15, hi = 42, pos = Math.min(Math.max((b - lo) / (hi - lo), 0), 1) * 100, segs = [[15, 18.5, 'var(--fat)'], [18.5, 25, 'var(--teal)'], [25, 30, 'var(--carb)'], [30, 35, 'var(--ora)'], [35, 42, 'var(--pro)']];
+  return `<div style="position:relative;margin:8px 0 2px"><div style="display:flex;height:8px;border-radius:99px;overflow:hidden">${segs.map(s => `<span style="width:${(s[1] - s[0]) / (hi - lo) * 100}%;background:${s[2]};opacity:.75"></span>`).join('')}</div><span style="position:absolute;top:-4px;left:calc(${pos}% - 8px);width:16px;height:16px;border-radius:50%;background:var(--card);border:3px solid var(--ink)"></span></div>`;
+}
+
+/* ---------- Verbrannte Kalorien durch Sport ---------- */
+const weightAt = ts => { let w = null; for (const x of D.weights) if (x.d <= ts + DAY) w = x; return (w || D.weights[0])?.kg || 75; };
+/* Schätzung ohne Grundumsatz (der steckt schon im Tagesziel): Krafttraining etwa 5 MET, Laufen etwa 1 kcal pro kg und km.
+   Ein eingetragener Wert (z. B. von der Uhr) hat Vorrang. */
+function burned(w) {
+  if (w.kcal != null && w.kcal !== '' && !isNaN(+w.kcal)) return Math.round(+w.kcal);
+  const kg = weightAt(w.d), h = Math.min(w.min || 0, 180) / 60;
+  if (w.kind === 'lauf') {
+    if (w.ek != null) return Math.round(w.ek);
+    if (!w.km) return Math.round(6 * kg * h);
+    const m = w.km * 1000, mpm = w.min ? m / w.min : 150;
+    return Math.round(runKcal(m, (w.gain || 0) + (w.incline || 0) / 100 * m, mpm, kg));
+  }
+  if (w.kind === 'akt') return Math.round(Math.max((w.met || 5) - 1, 0) * kg * h);
+  return Math.round((w.deload ? 3 : 4) * kg * h);
+}
+/* Schritte aus Health: gezählt wird nur, was über den normalen Alltag hinausgeht (der steckt schon im Tagesziel)
+   und nicht schon als Lauf oder Spaziergang eingetragen ist. Gehen kostet netto etwa 0,5 kcal pro kg und km. */
+const isWalk = w => w.kind === 'akt' && /spazier|wander|walk|hik|marche|randon|camin|senderi|ходьб|поход|步行|徒步|المشي/i.test(w.title || '');
+const stepsOf = ts => D.steps?.[dayKey(ts)] ?? null;
+const stepBase = () => D.settings.stepBase ?? 5000;
+const strideM = () => (D.profile?.height || 175) * (D.profile?.sex === 'w' ? .413 : .415) / 100;
+function stepInfo(ts) {
+  const n = stepsOf(ts);
+  if (n == null) return null;
+  const s = dayStart(ts), ws = D.workouts.filter(w => w.d >= s && w.d < s + DAY);
+  const loggedKm = ws.reduce((a, w) => a + (w.kind === 'lauf' ? (w.km || (w.min || 0) * .15) : isWalk(w) ? (w.min || 0) * .08 : 0), 0);
+  const st = strideM(), extraKm = Math.max(0, (n - stepBase()) * st / 1000 - loggedKm);
+  return {n, extra: Math.round(extraKm * 1000 / st), km: n * st / 1000, kcal: Math.round(.5 * weightAt(ts) * extraKm)};
+}
+const stepKcal = ts => D.settings.stepsKcal === false ? 0 : stepInfo(ts)?.kcal || 0;
+const burnedOn = d => D.workouts.filter(w => w.d >= d && w.d < d + DAY).reduce((a, w) => a + burned(w), 0) + stepKcal(d);
+const burnedDay = (off = 0) => burnedOn(dayStart(Date.now()) + off * DAY);
+const burnedWeek = () => { let a = 0; for (let d = weekStart(Date.now()); d <= Date.now(); d += DAY) a += burnedOn(dayStart(d + 12 * 3600e3)); return a; };
+const kcalGoal = (off = 0) => macroGoals().kcal + (D.settings.addSport ? burnedDay(off) : 0);
+
+/* ---------- Profil und Ziele ---------- */
+const age = () => { const y = D.profile?.birthYear; const now = new Date().getFullYear(); return y > 1900 && y < now ? now - y : null; };
+const lastW = () => D.weights[D.weights.length - 1] || null;
+const firstW = () => D.weights[0] || null;
+const lastBfEntry = () => [...D.weights].reverse().find(x => x.bf);
+function macroGoals() {
+  const g = D.goals, kcal = g.kcal || 2000, p = g.p || 0;
+  const f = g.f > 0 ? g.f : Math.round(kcal * .3 / 9);
+  const c = g.c > 0 ? g.c : Math.max(Math.round((kcal - p * 4 - f * 9) / 4), 0);
+  return {kcal, p, c, f};
+}
+function suggestGoals(kg, cm, a, sex) {
+  if (!kg) return {kcal: 2000, p: 140};
+  const bmr = 10 * kg + 6.25 * (cm || 175) - 5 * (a || 35) + (sex === 'w' ? -161 : 5);
+  const kcal = Math.max(Math.round((bmr * 1.45 - 500) / 50) * 50, sex === 'w' ? 1300 : 1500);
+  return {kcal, p: Math.min(Math.round(kg * 1.8 / 5) * 5, 220)};
+}
+
+/* ---------- Injektionen und Vial ---------- */
+const KA = 2;
+/* Wirkstoffe: Farbe, Kurzname, typische Halbwertszeit in Tagen */
+const CMPS = {reta: {n: 'Retatrutide', s: 'Reta', c: '#7c5cf0', g: ['#8f93ff', '#9d5cf0'], half: 6}, tirz: {n: 'Tirzepatid', s: 'Tirz', c: '#0d9f8f', g: ['#5eead4', '#14b8a6'], half: 5}, sema: {n: 'Semaglutid', s: 'Sema', c: '#0b8fd6', g: ['#7dd3fc', '#0ea5e9'], half: 7}};
+const CMP_KEYS = Object.keys(CMPS);
+const cmpOf = x => x && CMPS[x.cmp] ? x.cmp : 'reta';
+const cmpHalf = k => k === 'tirz' || k === 'sema' ? (D.settings['half_' + k] || CMPS[k].half) : (D.settings.half || 6);
+const usedCmps = () => { const u = new Set([...D.inj.map(cmpOf), ...D.vials.filter(v => v.active).map(cmpOf)]); return CMP_KEYS.filter(k => u.has(k)); };
+const multiCmp = () => usedCmps().length > 1;
+const cmpCol = k => k === 'reta' && !multiCmp() ? '#6166f5' : CMPS[k].c;
+const amount = (Dm, t, k) => {
+  if (t < 0) return 0;
+  const ke = Math.LN2 / cmpHalf(k);
+  return Dm * KA / (KA - ke) * (Math.exp(-ke * t) - Math.exp(-KA * t));
+};
+const level = (ts, k) => D.inj.reduce((s, i) => s + (i.d <= ts && (!k || cmpOf(i) === k) ? amount(i.mg, (ts - i.d) / DAY, cmpOf(i)) : 0), 0);
+const lastInj = () => D.inj[D.inj.length - 1] || null;
+/* Ganze Sätze mit Platzhalter {n}, damit die Übersetzung die Wortstellung selbst wählen kann */
+const fmtN = (t, n) => t.replace('{n}', n);
+/* Bewusst ausgelassene Dosen und Pausen: verschieben die nächste Fälligkeit, ohne als Injektion zu zählen */
+const SKIP_REASONS = [['interval', 'Intervall-Plan'], ['side', 'Nebenwirkungen'], ['travel', 'Urlaub oder Reise'], ['break', 'Bewusste Pause'], ['other', 'Sonstiges']];
+const skipReason = k => SKIP_REASONS.find(r => r[0] === k)?.[1] || '';
+const activePause = (t = Date.now()) => D.skips.find(s => s.kind === 'pause' && s.d <= t && (!s.until || s.until > t)) || null;
+const atHour = ts => { const d = new Date(ts); d.setHours(D.settings.remindHour ?? 9, 0, 0, 0); return d.getTime(); };
+const nextDue = () => {
+  const l = lastInj(), iv = (D.settings.interval || 7) * DAY, now = Date.now(), p = activePause(now);
+  if (p) return p.until || null;
+  if (!l) return null;
+  let due = l.d + iv;
+  for (const s of D.skips) {
+    if (s.d <= l.d) continue;
+    if (s.kind === 'skip') due = Math.max(due, s.d + iv);
+    else if (s.until && s.until <= now) due = Math.max(due, s.until);
+  }
+  return atHour(due);
+};
+const countdown = ts => {
+  if (ts == null) return 'Pause';
+  const n = Math.round((dayStart(ts) - dayStart(Date.now())) / DAY);
+  return n < -1 ? fmtN('seit {n} Tagen fällig', -n) : n === -1 ? 'seit gestern fällig' : n === 0 ? 'heute' : n === 1 ? 'morgen' : fmtN('in {n} Tagen', n);
+};
+const daysAgo = n => n === 0 ? 'heute' : n === 1 ? 'gestern' : fmtN('vor {n} Tagen', n);
+const pauseText = p => p.until ? fmtN('Pause bis {n}', fdate(p.until)) : 'Pause ohne Enddatum';
+const dueBig = () => activePause() ? 'Pause' : countdown(nextDue());
+const dueSub = () => { const p = activePause(); if (p) return pauseText(p); const d = nextDue(); return d ? fdate(d) : ''; };
+const activeVials = () => { const a = D.vials.filter(v => v.active); return CMP_KEYS.flatMap(k => a.filter(v => cmpOf(v) === k)); };
+const activeVial = () => { const a = activeVials(); return a.find(v => v.id === U.vialSel) || a[0] || null; };
+const vialFor = k => activeVials().find(v => cmpOf(v) === k) || null;
+const vialOwn = v => D.inj.filter(i => i.vial === v.id).reduce((s, i) => s + i.mg, 0);
+const vialOuts = v => (D.outs || []).filter(o => o.vial === v.id);
+const vialUsed = v => vialOwn(v) + vialOuts(v).reduce((s, o) => s + o.mg, 0) + (v.adj || 0);
+const OUT_KINDS = {share: ['Für jemand anderen', 'users', 'var(--teal)'], waste: ['Verworfen', 'trash-2', 'var(--ora)'], other: ['Sonstiges', 'circle-minus', 'var(--mute)']};
+/* Haltbarkeit: Tage bis zum Datum, das beim Anmischen festgelegt wurde */
+const expDays = v => v && v.exp ? Math.round((dayStart(v.exp) - dayStart(Date.now())) / DAY) : null;
+const expText = n => n === null ? '' : n < 0 ? (n === -1 ? 'seit gestern abgelaufen' : fmtN('seit {n} Tagen abgelaufen', -n)) : n === 0 ? 'läuft heute ab' : n === 1 ? 'läuft morgen ab' : fmtN('noch {n} Tage haltbar', n);
+/* Verbrauch pro Woche aus dem Vial (du und andere), über die letzten 4 Wochen */
+function vialWeekly(v) {
+  const since = Math.max(Date.now() - 28 * DAY, v.mixed || 0), days = Math.max((Date.now() - since) / DAY, 7);
+  const own = D.inj.filter(i => i.vial === v.id && i.d >= since).reduce((s, i) => s + i.mg, 0);
+  const others = vialOuts(v).filter(o => o.kind === 'share' && o.d >= since).reduce((s, o) => s + o.mg, 0);
+  return {own: own / days * 7, others: others / days * 7, total: (own + others) / days * 7};
+}
+const vialLeft = v => Math.max(v.total - vialUsed(v), 0);
+const conc = v => v.total / v.water;
+const SITES = ['Bauch links', 'Bauch rechts', 'Oberschenkel links', 'Oberschenkel rechts', 'Arm links', 'Arm rechts'];
+const nextSite = () => { const l = lastInj(); const i = l ? SITES.indexOf(l.site) : -1; return SITES[(i + 1) % SITES.length]; };
+let reminderKey = '';
+function syncReminder() {
+  const due = nextDue(), on = D.settings.remind && due;
+  const key = on ? `${due}` : 'off';
+  if (key === reminderKey) return;
+  reminderKey = key;
+  if (!on) { Native.cancel(1); return; }
+  const l = lastInj();
+  if (activePause() || !l) Native.schedule(1, due, 'Pause endet', 'Heute endet deine eingetragene Pause. Trag die nächste Injektion ein, wenn du weitermachst, oder verlängere die Pause.');
+  else Native.schedule(1, due, 'Injektion fällig', `Heute ist deine nächste Injektion dran. Zuletzt ${fmt(l.mg, 2)} mg, ${l.site || 'Stelle frei'}.`);
+}
+/* Erinnerung an das Haltbarkeitsdatum des aktiven Vials: 2 Tage vorher und am Tag selbst */
+let expKey = '';
+/* Monatsfoto: Erinnerung am 1. des nächsten Monats */
+let photoKey = '';
+function syncPhotoReminder() {
+  const on = D.settings.remind && D.settings.photoRemind !== false && D.profile;
+  const n = new Date(); const at = new Date(n.getFullYear(), n.getMonth() + 1, 1, D.settings.remindHour ?? 9, 30).getTime();
+  const key = on ? `${at}` : 'off';
+  if (key === photoKey) return; photoKey = key;
+  Native.cancel(5); if (on) Native.schedule(5, at, 'Monatsfoto', 'Neuer Monat: Zeit für deine Fortschrittsfotos. Gleiches Licht und gleiche Pose, dann kannst du gut vergleichen.');
+}
+function syncExpReminder() {
+  const v = D.vials.find(x => x.active), on = D.settings.remind && v && v.exp;
+  const key = on ? `${v.id}-${v.exp}-${D.settings.remindHour}` : 'off';
+  if (key === expKey) return;
+  expKey = key;
+  Native.cancel(3); Native.cancel(4);
+  if (!on) return;
+  const at = (ts, back) => { const d = new Date(dayStart(ts) - back * DAY); d.setHours(D.settings.remindHour ?? 9, 0, 0, 0); return d.getTime(); };
+  const label = `${fmt(v.total)} mg Vial vom ${new Date(v.mixed).toLocaleDateString(LOC, {day: 'numeric', month: 'short'})}`;
+  if (at(v.exp, 2) > Date.now()) Native.schedule(3, at(v.exp, 2), 'Vial läuft bald ab', `${label}: haltbar bis ${fdate(v.exp)}. Rest ${fmt(vialLeft(v), 2)} mg.`);
+  if (at(v.exp, 0) > Date.now()) Native.schedule(4, at(v.exp, 0), 'Vial läuft heute ab', `${label}: heute ist das Haltbarkeitsdatum. Neues Vial einplanen.`);
+}
+
+/* ---------- Aktivität, Serie, Abzeichen ---------- */
+function activeDays() {
+  const s = new Set();
+  for (const k of ['inj', 'weights', 'foods', 'workouts', 'checks']) for (const x of D[k] || []) s.add(dayKey(x.d));
+  return s;
+}
+function streak() {
+  const s = activeDays(); let n = 0; let t = Date.now();
+  if (!s.has(dayKey(t))) t -= DAY;
+  while (s.has(dayKey(t))) { n++; t -= DAY; }
+  return n;
+}
+function bestStreak() {
+  const days = [...activeDays()].map(k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d).getTime(); }).sort((a, b) => a - b);
+  let best = 0, cur = 0, prev = null;
+  for (const d of days) { cur = prev !== null && Math.round((d - prev) / DAY) === 1 ? cur + 1 : 1; best = Math.max(best, cur); prev = d; }
+  return best;
+}
+function proteinDays() {
+  const by = {};
+  for (const f of D.foods) by[dayKey(f.d)] = (by[dayKey(f.d)] || 0) + (f.p || 0);
+  const goal = macroGoals().p;
+  return Object.values(by).filter(v => goal > 0 && v >= goal).length;
+}
+function badges() {
+  const strength = D.workouts.filter(w => w.kind === 'kraft').length, runs = D.workouts.filter(w => w.kind === 'lauf').length;
+  const loss = firstW() && lastW() ? firstW().kg - lastW().kg : 0;
+  const best = bestStreak(), pdays = proteinDays();
+  const any = D.inj.length + D.weights.length + D.foods.length + D.workouts.length;
+  return [
+    ['flag', 'Los geht\'s', 'var(--teal)', 'Ersten Eintrag gemacht.', Math.min(any, 1), 1],
+    ['flame', '7 Tage', 'var(--ora)', '7 Tage am Stück etwas eingetragen.', best, 7],
+    ['dumbbell', 'Erstes Training', 'var(--vio)', 'Erstes Krafttraining abgeschlossen.', strength, 1],
+    ['arrow-down-circle', 'Minus 5 kg', 'var(--ind)', '5 kg weniger als bei der ersten Messung.', Math.max(loss, 0), 5],
+    ['zap', 'Eiweiß-Profi', 'var(--pro)', 'An 7 Tagen das Eiweißziel erreicht.', pdays, 7],
+    ['syringe', 'Dranbleiben', 'var(--ind)', '4 Injektionen eingetragen.', D.inj.length, 4],
+    ['trophy', '10 Trainings', '#e2a400', '10 Krafttrainings abgeschlossen.', strength, 10],
+    ['footprints', '10 Läufe', 'var(--teal)', '10 Läufe eingetragen.', runs, 10],
+    ['award', 'Minus 10 kg', 'var(--vio)', '10 kg weniger als bei der ersten Messung.', Math.max(loss, 0), 10],
+    ['utensils', '100 Mahlzeiten', 'var(--ora)', '100 Mahlzeiten eingetragen.', D.foods.length, 100],
+    ['flame-kindling', '30 Tage', '#e0453a', '30 Tage am Stück etwas eingetragen.', best, 30],
+    ['medal', '50 Trainings', '#e2a400', '50 Krafttrainings abgeschlossen.', strength, 50]
+  ].map(b => ({icon: b[0], name: b[1], col: b[2], desc: b[3], have: b[4], need: b[5], done: b[4] >= b[5]}));
+}
+
+/* ---------- Training: Startgewichte und Steigerung ---------- */
+const perHand = e => /Kurzhantel|pro Hand|pro Arm|pro Seite/.test(e.eq + e.tip);
+const incFor = id => { const e = DATA.ex[id]; return e.bw ? 0 : perHand(e) ? 2 : (e.co && e.lo ? 5 : 2.5); };
+/* Muskelmasse der Waage: Werte über ~55 % des Gewichts sind meist „Muskelmasse“ (fast fettfreie Masse), darunter Skelettmuskel */
+const lastMuEntry = () => [...D.weights].reverse().find(x => x.mu > 0) || null;
+const leanFromMu = (mu, kg) => mu / kg > .55 ? mu * 1.05 : mu / .53;
+const effWeight = () => {
+  const w = lastW(); if (!w) return null;
+  const ref = D.profile?.sex === 'w' ? .75 : .85, mu = lastMuEntry(), bf = lastBfEntry()?.bf;
+  if (mu) return Math.min(leanFromMu(mu.mu, mu.kg) / ref, w.kg);
+  return bf ? Math.min(w.kg * (1 - bf / 100) / ref, w.kg) : Math.min(w.kg, 100);
+};
+const strengthFactor = () => {
+  let f = D.profile?.sex === 'w' ? .6 : 1;
+  if (D.train.level) f *= 1.35;
+  const a = age(); if (a) { if (a >= 60) f *= .75; else if (a >= 45) f *= .85; }
+  return f;
+};
+const startWeight = id => {
+  const e = DATA.ex[id], ew = effWeight(); if (!e || e.bw || !ew) return null;
+  const step = perHand(e) ? 1 : 2.5;
+  return Math.max(Math.round(ew * e.r * strengthFactor() / step) * step, step);
+};
+const plannedFor = (id, sets = 3) => { const e = DATA.ex[id]; if (e.bw) return {sets, r: [12, 20], rest: 60}; return e.co ? {sets, r: D.train.level ? [6, 10] : [8, 12], rest: 120} : {sets, r: [10, 15], rest: 75}; };
+function lastSets(id) {
+  for (let i = D.workouts.length - 1; i >= 0; i--) {
+    const w = D.workouts[i]; if (w.kind !== 'kraft') continue;
+    const s = (w.sets || []).filter(x => x.ex === id); if (s.length) return s;
+  }
+  return [];
+}
+function suggest(id, sets = 3) {
+  const e = DATA.ex[id], pl = plannedFor(id, sets), last = lastSets(id), inc = incFor(id);
+  if (!last.length) {
+    if (e.bw) return {w: 0, text: `Erstes Mal: ${pl.r[0]} bis ${pl.r[1]} saubere Wiederholungen mit eigenem Körpergewicht.`};
+    const w = startWeight(id);
+    return w ? {w, text: `Startvorschlag ${fmt(w)} kg${perHand(e) ? ' pro Hand' : ''}. Geräte unterscheiden sich: Schaffst du mehr als ${pl.r[1] + 3} Wdh., nimm mehr. Schaffst du keine ${pl.r[0]}, nimm weniger.`}
+      : {w: 0, text: `Trag dein Gewicht ein, dann gibt es einen Startvorschlag. Bis dahin ein Gewicht, mit dem ${pl.r[1]} Wdh. sauber gehen.`};
+  }
+  const top = Math.max(...last.map(x => x.w)), work = last.filter(x => x.w >= top - .01), reps = work.map(x => x.r).join(', ');
+  const rirs = work.map(x => x.rir).filter(x => x != null && x !== ''), rir = rirs.length ? rirs.reduce((a, b) => a + +b, 0) / rirs.length : null;
+  const rirTxt = rir != null ? `, im Schnitt ${fmt(rir)} Wdh. Reserve` : '';
+  if (e.bw && top === 0) return {w: 0, text: `Letztes Mal ${reps} Wdh.${rirTxt}. Versuch heute in jedem Satz 1 mehr.`};
+  if (work.some(x => x.r >= pl.r[1] + 4) || (rir != null && rir >= 4 && work.every(x => x.r >= pl.r[0]))) { const n = top + 2 * inc; return {w: n, text: `Letztes Mal deutlich zu leicht (${reps} Wdh.${rirTxt}). Heute ${fmt(n)} kg.`}; }
+  if (work.length >= pl.sets && work.every(x => x.r >= pl.r[1])) { const n = top + inc; return {w: n, text: `Alle Sätze mit ${pl.r[1]} Wdh. geschafft${rirTxt}. Heute ${fmt(n)} kg und wieder bei ${pl.r[0]} Wdh. starten.`}; }
+  if (work.every(x => x.r < pl.r[0]) && top > inc) { const n = top - inc; return {w: n, text: `Letztes Mal zu schwer (${reps} Wdh.). Heute ${fmt(n)} kg und sauber ${pl.r[0]} bis ${pl.r[1]} Wdh.`}; }
+  if (rir != null && rir >= 3 && inc) { const n = top + inc; return {w: n, text: `Letztes Mal ${reps} Wdh. mit viel Reserve${rirTxt}. Heute ${fmt(n)} kg.`}; }
+  return {w: top, text: `Letztes Mal ${fmt(top)} kg mit ${reps} Wdh.${rirTxt}. Gleiches Gewicht, Ziel: 1 Wdh. mehr pro Satz${D.train.rir ? ', 1 bis 2 Wdh. Reserve' : ''}.`};
+}
+function exHistory(id) {
+  const days = {};
+  for (const w of D.workouts) if (w.kind === 'kraft') for (const s of w.sets || []) if (s.ex === id && s.w > 0 && s.r > 0) {
+    const k = dayKey(w.d), rm = s.r === 1 ? s.w : s.w * (1 + s.r / 30);
+    if (!days[k]) days[k] = {d: w.d, rm: 0, w: 0};
+    days[k].rm = Math.max(days[k].rm, rm); days[k].w = Math.max(days[k].w, s.w);
+  }
+  return Object.values(days).sort((a, b) => a.d - b.d);
+}
+const ALT_GROUPS = [['legpress', 'hack', 'smithsquat', 'lunges'], ['legext'], ['legcurl', 'lyingcurl', 'rdl'], ['glute', 'abductor'], ['adductor'], ['calf'], ['chestpress', 'inclinepress', 'dbbench'], ['fly', 'cablefly'], ['shoulderpress', 'dbpress'], ['lateral', 'cablelateral'], ['revfly', 'facepull'], ['latpull', 'closelat'], ['seatedrow', 'cablerow', 'dbrow'], ['hyperext', 'backext', 'rdl'], ['bicepsmachine', 'cablecurl', 'dbcurl'], ['pushdown', 'overheadtri', 'dipmachine'], ['abmachine', 'cablecrunch', 'legraise']];
+const alternatives = id => [...new Set(ALT_GROUPS.filter(g => g.includes(id)).flat())].filter(x => x !== id && DATA.ex[x] && !(D.train.equip === 1 && FREE.includes(x)));
+

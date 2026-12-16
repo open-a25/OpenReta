@@ -1,0 +1,630 @@
+
+/* ---------- Blätter ---------- */
+function sheet(html, opts = {}) {
+  stopCamera();
+  $('#overlay').innerHTML = `<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
+  U.sheetLocked = !!opts.lock;
+  icons();
+  $('#sbg').addEventListener('click', e => { if ((e.target.id === 'sbg' && !U.sheetLocked) || e.target.closest('[data-close]')) closeSheet(); });
+}
+const sheetOpen = () => !!$('#sbg');
+function closeSheet() { stopCamera(); $('#overlay').innerHTML = ''; U.sheetLocked = false; }
+function confirmSheet(text, okLabel, cb, col = 'var(--pro)') {
+  sheet(`<h2 class="sh">${esc(text)}</h2><button class="btn" style="--c:${col}" id="cfOk">${okLabel}</button><button class="btn ghost" style="margin-top:10px" data-close>Abbrechen</button>`);
+  $('#cfOk').onclick = () => { closeSheet(); cb(); };
+}
+const fieldHtml = f => {
+  const id = 'f_' + f.id;
+  if (f.type === 'select') return `<label class="f" for="${id}">${f.l}<select id="${id}">${f.options.map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(f.v) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select></label>`;
+  if (f.type === 'datetime') return `<label class="f" for="${id}">${f.l}<input id="${id}" type="datetime-local" value="${toLocalInput(f.v ?? Date.now())}"></label>`;
+  if (f.type === 'date') return `<label class="f" for="${id}">${f.l}<input id="${id}" type="date" value="${toDateInput(f.v ?? Date.now())}"></label>`;
+  if (f.type === 'text' || f.type === 'password') return `<label class="f" for="${id}">${f.l}<input id="${id}" class="wide" type="${f.type}" ${f.type === 'password' ? 'autocomplete="off" autocapitalize="off" spellcheck="false"' : ''} value="${esc(f.v ?? '')}" placeholder="${esc(f.ph ?? '')}"></label>`;
+  if (f.type === 'toggle') return `<label class="f" for="${id}">${f.l}<input id="${id}" type="checkbox" class="sw" ${f.v ? 'checked' : ''}></label>`;
+  if (f.type === 'html') return f.html;
+  return `<label class="f" for="${id}">${f.l}<span class="row" style="gap:6px"><input id="${id}" type="text" inputmode="decimal" value="${f.v == null ? '' : esc(String(f.v).replace('.', DEC))}" placeholder="${esc(f.ph ?? '')}">${f.u ? `<span class="small mute" style="min-width:22px">${f.u}</span>` : ''}</span></label>`;
+};
+const readField = f => {
+  if (f.type === 'html') return undefined;
+  const el = $('#f_' + f.id); if (!el) return undefined;
+  if (f.type === 'toggle') return el.checked;
+  if (['text', 'password', 'select'].includes(f.type)) return el.value.trim();
+  if (f.type === 'datetime' || f.type === 'date') { const t = f.type === 'date' ? new Date(el.value + 'T12:00').getTime() : new Date(el.value).getTime(); return isNaN(t) ? Date.now() : t; }
+  return num(el.value);
+};
+function formSheet({title, fields, onSave, col = 'var(--ind)', extra = '', onDelete, saveLabel = 'Speichern', top = ''}) {
+  sheet(`<h2 class="sh">${title}</h2>${top}${fields.map(fieldHtml).join('')}${extra}<button class="btn" style="--c:${col}" id="saveF">${ic('check')}${saveLabel}</button>${onDelete ? `<button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="delF">${ic('trash-2')}Löschen</button>` : ''}`);
+  $('#saveF').onclick = () => { const v = Object.fromEntries(fields.map(f => [f.id, readField(f)])); if (onSave(v) === false) return; closeSheet(); commit(); };
+  if (onDelete) $('#delF').onclick = () => confirmSheet('Wirklich löschen?', 'Löschen', () => { onDelete(); commit(); });
+}
+const sortBy = k => D[k].sort((a, b) => a.d - b.d);
+
+/* Einrichtung */
+const LANGS = [['de', 'Deutsch', '🇩🇪'], ['en', 'English', '🇬🇧'], ['fr', 'Français', '🇫🇷'], ['es', 'Español', '🇪🇸'], ['ru', 'Русский', '🇷🇺'], ['ar', 'العربية', '🇸🇦'], ['zh', '中文', '🇨🇳']];
+const AVAILABLE_LANGS = window.__LANGS || ['de'];
+const langChosen = () => { try { return !!localStorage.getItem('openreta.lang'); } catch (e) { return true; } };
+function setLang(code) { try { localStorage.setItem('openreta.lang', code); } catch (e) {} if (code !== LANG) { save(); location.reload(); return true; } return false; }
+function langSheet(then) {
+  sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div><h2 class="sh" style="text-align:center;margin:10px 0 12px">Sprache wählen</h2>
+    <div class="langs">${LANGS.filter(l => AVAILABLE_LANGS.includes(l[0])).map(l => `<button data-lang="${l[0]}" aria-pressed="${l[0] === LANG}"><span>${l[2]}</span><b>${l[1]}</b></button>`).join('')}</div>`, {lock: !!then});
+  document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { if (!setLang(b.dataset.lang)) { closeSheet(); if (then) then(); } });
+}
+const startOnboarding = () => langChosen() ? onboarding() : langSheet(onboarding);
+function onboarding() {
+  sheet(`<div style="display:flex;justify-content:center;margin-top:4px">${logoSVG(84)}</div><h2 class="sh" style="text-align:center;margin-bottom:0">Willkommen bei OpenReta</h2><p class="small mute" style="text-align:center;margin:2px 0 10px">Spritzen, Essen, Training und Körper an einem Ort</p>
+  <p class="mute" style="margin-top:-6px">Ein paar Angaben, damit Ziele, Startgewichte und Pulszonen zu dir passen. Alles bleibt auf deinem Handy.</p>
+  ${[{id: 'nm', l: 'Vorname (optional)', type: 'text', ph: 'Wie soll die App dich nennen?'}, {id: 'by', l: 'Geburtsjahr', ph: 'z. B. 1994'}, {id: 'sex', l: 'Geschlecht', type: 'select', v: 'm', options: [['m', 'Männlich'], ['w', 'Weiblich']]}, {id: 'h', l: 'Größe', u: 'cm', ph: '180'}, {id: 'kg', l: 'Gewicht heute', u: 'kg', ph: '90'}, {id: 'bf', l: 'Körperfett (optional)', u: '%'}, {id: 'mu', l: 'Muskelmasse (optional)', u: 'kg'}, {id: 'goal', l: 'Zielgewicht (optional)', u: 'kg'}].map(fieldHtml).join('')}
+  <button class="btn" id="obSave">${ic('check')}Los geht's</button>
+  <button class="btn ghost" style="margin-top:10px" id="obImport">${ic('upload')}Aus Sicherung laden</button>
+  <p class="small mute">Die App macht keine Dosisempfehlungen. Werte wie Wirkstoff im Körper sind Schätzungen.</p>`, {lock: true});
+  $('#obSave').onclick = () => {
+    const by = num($('#f_by').value), sex = $('#f_sex').value, h = num($('#f_h').value), kg = num($('#f_kg').value), bf = num($('#f_bf').value), goal = num($('#f_goal').value), mu = num($('#f_mu').value), nm = $('#f_nm').value.trim().slice(0, 30);
+    if (!kg) { toast('Bitte dein Gewicht eintragen.'); return; }
+    D.profile = {name: nm || undefined, birthYear: by || 0, sex, height: h || 0, goalKg: goal || 0};
+    D.weights.push({id: uid(), d: Date.now(), kg, bf: bf || undefined, mu: mu || undefined});
+    const sg = suggestGoals(kg, h, age(), sex); D.goals.kcal = sg.kcal; D.goals.p = sg.p;
+    D.settings.ciAsked = dayKey(Date.now());
+    closeSheet(); commit(); Native.askNotify();
+    toast(`Tagesziel: ${sg.kcal} kcal und ${sg.p} g Eiweiß. Änderbar in den Einstellungen.`);
+    setTimeout(() => consentSheet(welcomeChoice), 350);
+  };
+  $('#obImport').onclick = importData;
+}
+
+/* Einstellungen */
+function settingsSheet() {
+  const p = D.profile || {}, s = D.settings, g = D.goals;
+  const fields = [
+    {type: 'html', html: `<button class="gstart" id="openGuide" style="margin-bottom:6px"><span class="stepico" style="--c:var(--teal);width:46px;height:46px">${ic('graduation-cap')}</span><div><b>Anfänger-Guide</b><span>Mischen, Spritzen, erste Wochen, Warnzeichen</span></div>${ic('chevron-right')}</button><button class="gstart" id="openTour" style="margin-bottom:6px"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('map')}</span><div><b>App-Tour</b><span>In 6 Karten durch alle Bereiche</span></div>${ic('chevron-right')}</button><button class="gstart" id="openBackup" style="margin-bottom:6px;--teal:#3d9cf0"><span class="stepico" style="--c:var(--fat);width:46px;height:46px">${ic('cloud')}</span><div><b>Cloud-Sicherung</b><span>${Backup.supported() ? (Backup.status().linked ? 'Automatisch aktiv' : `Mit ${Backup.where()} verbinden`) : 'Sichern und wiederherstellen'}</span></div>${ic('chevron-right')}</button><button class="gstart" id="openReport" style="margin-bottom:6px;--teal:#6166f5"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('file-heart')}</span><div><b>Bericht (PDF)</b><span>Spritzen, Gewicht und Befinden zum Mitnehmen</span></div>${ic('chevron-right')}</button>`},
+    {type: 'html', html: `<button class="gstart" id="openLang" style="margin-bottom:6px;--teal:#9d5cf0"><span class="stepico" style="--c:var(--vio);width:46px;height:46px">${ic('languages')}</span><div><b>Sprache</b><span>${LANGS.find(l => l[0] === LANG)?.[2] || ''} ${LANGS.find(l => l[0] === LANG)?.[1] || ''}</span></div>${ic('chevron-right')}</button>`},
+    {type: 'html', html: '<div class="section-title">Profil</div>'},
+    {id: 'nm', l: 'Vorname', type: 'text', v: p.name || ''}, {id: 'by', l: 'Geburtsjahr', v: p.birthYear || ''}, {id: 'sex', l: 'Geschlecht', type: 'select', v: p.sex || 'm', options: [['m', 'Männlich'], ['w', 'Weiblich']]},
+    {id: 'h', l: 'Größe', u: 'cm', v: p.height || ''}, {id: 'goal', l: 'Zielgewicht', u: 'kg', v: p.goalKg || ''},
+    {type: 'html', html: '<div class="section-title">Tagesziele</div>'},
+    {id: 'kcal', l: 'Kalorien', u: 'kcal', v: g.kcal}, {id: 'addSport', l: 'Sportkalorien aufs Ziel rechnen', type: 'toggle', v: D.settings.addSport}, {id: 'stepsKcal', l: 'Schritte aus Health mitzählen', type: 'toggle', v: D.settings.stepsKcal !== false}, {id: 'stepBase', l: 'Alltagsschritte ohne Extra-Kalorien', u: 'Schritte', v: stepBase()}, {id: 'checkin', l: 'Tägliches Check-in beim Öffnen', type: 'toggle', v: D.settings.checkin !== false}, {id: 'photoRemind', l: 'Monatsfoto-Erinnerung', type: 'toggle', v: D.settings.photoRemind !== false}, {id: 'p', l: 'Eiweiß', u: 'g', v: g.p}, {id: 'c', l: 'Kohlenhydrate (0 = auto)', u: 'g', v: g.c}, {id: 'f', l: 'Fett (0 = auto)', u: 'g', v: g.f},
+    {type: 'html', html: `<button class="btn ghost" style="--c:var(--ora);margin-bottom:10px" id="goalSuggest">${ic('wand-sparkles')}Vorschlag berechnen</button>`},
+    {type: 'html', html: '<div class="section-title">Injektion</div>'},
+    {id: 'half', l: multiCmp() || usedCmps()[0] !== 'reta' && usedCmps().length ? 'Halbwertszeit Reta' : 'Halbwertszeit', u: 'Tage', v: s.half}, ...['tirz', 'sema'].filter(k => usedCmps().includes(k)).map(k => ({id: 'half_' + k, l: fmtN('Halbwertszeit {n}', CMPS[k].s), u: 'Tage', v: cmpHalf(k)})), {id: 'interval', l: 'Abstand', u: 'Tage', v: s.interval},
+    ...(IS_APP ? [{id: 'remind', l: 'Erinnerung', type: 'toggle', v: s.remind}, {id: 'hour', l: 'Uhrzeit der Erinnerung', type: 'select', v: s.remindHour, options: Array.from({length: 18}, (_, i) => [i + 5, `${pad2(i + 5)}:00 Uhr`])}] : [{type: 'html', html: '<p class="small mute">Erinnerungen als Mitteilung gibt es nur in den Apps fürs Handy.</p>'}]),
+    {type: 'html', html: '<div class="section-title">Laufen</div>'},
+    {id: 'runs', l: 'Läufe pro Woche', v: s.runsPerWeek}, {id: 'rmin', l: 'Minuten pro Lauf', u: 'min', v: s.runMinutes},
+    {type: 'html', html: `<div class="section-title">${HCN}</div><div id="hcBox">${hcBoxHtml()}</div>`},
+    {type: 'html', html: '<div class="section-title">KI für Foto und Chat</div>'},
+    ...(WEB ? [{type: 'html', html: '<p class="small mute">Foto, Chat und Barcode-Suche laufen über dein Claude-Konto, ohne Schlüssel. Beim ersten Mal fragt Claude, ob die App das darf.</p>'}] : [{type: 'html', html: `<button class="gstart" id="openApi" style="--teal:${s.apiKey ? '#16a896' : '#6166f5'}"><span class="stepico" style="--c:${s.apiKey ? 'var(--teal)' : 'var(--ind)'};width:46px;height:46px">${ic(s.apiKey ? 'plug-zap' : 'plug')}</span><div><b>KI verbinden (optional)</b><span>${s.apiKey ? 'Verbunden: Foto, Chat und Sport-Chat sind an' : 'Für Foto und Chat in der App, mit eigenem API-Schlüssel'}</span></div>${ic('chevron-right')}</button>`}]),
+    ...(WEB ? [] : [{type: 'html', html: `<p class="small mute" style="margin-top:-2px">Schlüssel bekommst du unter console.anthropic.com bei „API Keys“. Er bleibt nur auf diesem Handy. Kosten: etwa 1 Cent pro Foto.</p><button class="chip preset" style="--c:var(--vio);margin-bottom:12px" id="openConsole">${ic('external-link')}Anthropic-Konsole öffnen</button>`}]),
+  ];
+  formSheet({title: 'Einstellungen', fields, col: 'var(--ind)', extra: `<div class="section-title">Daten</div>
+    <div class="two" style="margin-bottom:10px"><button class="btn ghost" style="--c:var(--teal)" id="exportJ">${ic('download')}Sichern</button><button class="btn ghost" style="--c:var(--teal)" id="importJ">${ic('upload')}Laden</button></div>
+    <button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="exportP" ${(D.photos || []).length ? '' : 'disabled'}>${ic('images')}Sichern mit Fotos</button>
+    <button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="exportC">${ic('table')}Tabelle (CSV) exportieren</button>
+    <button class="btn ghost" style="--c:var(--pro);margin-bottom:10px" id="wipe">${ic('trash-2')}Alle Daten löschen</button>
+    <button class="btn ghost" style="--c:var(--mute);margin-bottom:18px" id="openAbout">${ic('info')}Über OpenReta, Datenschutz, Lizenzen</button>
+    <p class="small mute">Daten liegen nur in der App. Beim Deinstallieren sind sie weg, also ab und zu sichern (z. B. in ${IOS ? 'iCloud Drive' : 'Google Drive'}).</p>`,
+  onSave: v => {
+    D.profile = {...(D.profile || {}), name: (v.nm || '').slice(0, 30) || undefined, birthYear: v.by || 0, sex: v.sex, height: v.h || 0, goalKg: v.goal || 0};
+    Object.assign(D.goals, {kcal: v.kcal || 2000, p: v.p || 0, c: v.c || 0, f: v.f || 0});
+    for (const k of ['tirz', 'sema']) if (v['half_' + k]) D.settings['half_' + k] = v['half_' + k];
+    Object.assign(D.settings, {half: v.half || 6, interval: Math.max(Math.round(v.interval || 7), 1), remind: v.remind ?? D.settings.remind, remindHour: v.hour != null && v.hour !== '' ? +v.hour : D.settings.remindHour, addSport: !!v.addSport, stepsKcal: !!v.stepsKcal, stepBase: v.stepBase != null && v.stepBase !== '' ? Math.max(0, Math.round(v.stepBase)) : 5000, checkin: !!v.checkin, photoRemind: !!v.photoRemind, runsPerWeek: Math.min(Math.max(Math.round(v.runs || 2), 1), 7), runMinutes: v.rmin || 30, apiKey: v.key ?? D.settings.apiKey, model: v.model || D.settings.model || 'claude-sonnet-5-5'});
+    reminderKey = '';
+    if (v.remind) Native.askNotify();
+  }});
+  $('#goalSuggest').onclick = () => { const w = lastW(); const sg = suggestGoals(w?.kg, num($('#f_h').value), (() => { const y = num($('#f_by').value), n = new Date().getFullYear(); return y > 1900 && y < n ? n - y : null; })(), $('#f_sex').value); $('#f_kcal').value = sg.kcal; $('#f_p').value = sg.p; toast('Vorschlag: etwa 500 kcal unter deinem geschätzten Bedarf, 1,8 g Eiweiß pro kg.'); };
+  if ($('#openConsole')) $('#openConsole').onclick = () => Native.url('https://console.anthropic.com/settings/keys');
+  $('#hcBox').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'hcConnect') { const st = HC.status(); if ((st.granted || []).length) { try { AndroidApp.healthOpenSettings(); } catch (x) {} } else AndroidApp.healthRequest(); }
+    if (b.id === 'hcSync') { b.disabled = true; const r = await hcSyncAll(); toast(r.ok ? `Nach ${HCN} übertragen (${r.msg} Einträge)` : `${HCN}: ` + r.msg); await hcPull(true); b.disabled = false; }
+    if (b.id === 'hcOff') { D.settings.health = false; save(); $('#hcBox').innerHTML = hcBoxHtml(); icons(); }
+  });
+  $('#exportJ').onclick = async () => { const ok = await Native.save(`OpenReta-Sicherung-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...D, session: null}, null, 1)); toast(ok ? 'Sicherung gespeichert' : 'Nicht gespeichert'); };
+  $('#importJ').onclick = importData;
+  $('#exportC').onclick = exportCsv;
+  $('#exportP').onclick = async () => {
+    toast('Fotos werden gesammelt …');
+    const photosData = {};
+    for (const p of D.photos || []) { let u = await Photos.get(p.id).catch(() => null); if (u && !u.startsWith('data:')) u = await fetch(u).then(r => r.blob()).then(blobToDataUrl).catch(() => null); if (u) photosData[p.id] = u; }
+    const ok = await Native.save(`OpenReta-Sicherung-mit-Fotos-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...D, session: null, photosData}));
+    toast(ok ? 'Sicherung mit Fotos gespeichert' : 'Nicht gespeichert');
+  };
+  $('#wipe').onclick = () => confirmSheet('Alle Daten löschen? Das kann nicht rückgängig gemacht werden.', 'Alles löschen', () => { for (const p of D.photos || []) Photos.del(p.id); Native.cancel(1); Native.cancel(2); D = defaults(); reminderKey = ''; commit(); onboarding(); });
+  const og = $('#openGuide'); if (og) og.onclick = () => guideSheet();
+  const oa = $('#openApi'); if (oa) oa.onclick = () => apiSheet();
+  const ot = $('#openTour'); if (ot) ot.onclick = () => tourSheet(0);
+  const ol = $('#openLang'); if (ol) ol.onclick = () => langSheet();
+  const ob = $('#openBackup'); if (ob) ob.onclick = () => backupSheet();
+  const orp = $('#openReport'); if (orp) orp.onclick = () => reportSheet();
+  const oab = $('#openAbout'); if (oab) oab.onclick = () => aboutSheet();
+}
+async function importData() {
+  const text = await Native.open(); if (!text) return;
+  let x; try { x = JSON.parse(text); } catch (e) { toast('Das ist keine gültige Sicherung.'); return; }
+  if (!x || typeof x !== 'object' || !('inj' in x || 'weights' in x || 'foods' in x)) { toast('Das ist keine Sicherung dieser App.'); return; }
+  confirmSheet(`Sicherung laden? Die aktuellen Daten werden ersetzt (${(x.inj || []).length} Injektionen, ${(x.weights || []).length} Messungen, ${(x.foods || []).length} Mahlzeiten${x.photosData ? `, ${Object.keys(x.photosData).length} Fotos` : ''}).`, 'Laden', async () => {
+    const pd = x.photosData; delete x.photosData;
+    D = normalize(x); D.session = null; reminderKey = ''; planCache = {}; customCache = {};
+    if (pd) { for (const [id, url] of Object.entries(pd)) { try { const extra = await Photos.save(id, url); const meta = (D.photos || []).find(p => p.id === id); if (meta) { delete meta.asset; Object.assign(meta, extra || {}); } photoCache[id] = Promise.resolve(url); } catch (e) {} } }
+    D.photos = (D.photos || []).filter(p => !pd || pd[p.id] || true);
+    commit(); toast('Sicherung geladen');
+  }, 'var(--teal)');
+}
+async function exportCsv() {
+  const q = v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const n = v => v == null || v === '' ? '' : String(v).replace('.', ',');
+  const dt = ts => `${toDateInput(ts)} ${ftime(ts)}`;
+  const parts = [
+    ['Injektionen', ['Datum', 'Wirkstoff', 'mg', 'Einheiten', 'Stelle', 'Notiz'], D.inj.map(i => [dt(i.d), CMPS[cmpOf(i)].n, n(i.mg), n(i.units), q(i.site), q(i.note)])],
+    ['Entnahmen', ['Datum', 'mg', 'Art', 'Fuer', 'Notiz'], (D.outs || []).map(o => [dt(o.d), n(o.mg), q(OUT_KINDS[o.kind]?.[0] || o.kind), q(o.who), q(o.note)])],
+    ['Pausen', ['Datum', 'Art', 'Bis', 'Grund', 'Notiz'], D.skips.map(o => [toDateInput(o.d), o.kind === 'pause' ? 'Pause' : 'Ausgelassen', o.until ? toDateInput(o.until) : '', q(skipReason(o.reason)), q(o.note)])],
+    ['Vials', ['Wirkstoff', 'Gemischt', 'mg', 'ml', 'Haltbar bis', 'Status'], D.vials.map(v => [CMPS[cmpOf(v)].n, toDateInput(v.mixed), n(v.total), n(v.water), v.exp ? toDateInput(v.exp) : '', v.active ? 'aktiv' : 'abgeschlossen'])],
+    ['Koerper', ['Datum', 'kg', 'Koerperfett %', 'Muskeln kg', 'Wasser %', 'Bauch cm', 'Huefte cm', 'Brust cm', 'Arm cm', 'Oberschenkel cm'], D.weights.map(w => [dt(w.d), n(w.kg), n(w.bf), n(w.mu), n(w.water), n(w.waist), n(w.hip), n(w.chest), n(w.arm), n(w.thigh)])],
+    ['Ernaehrung', ['Datum', 'Mahlzeit', 'Lebensmittel', 'g', 'kcal', 'Eiweiss g', 'Kohlenhydrate g', 'Fett g'], D.foods.map(f => [dt(f.d), q(f.meal), q(f.n), n(f.g), n(f.kcal), n(f.p), n(f.c), n(f.f)])],
+    ['Befinden', ['Datum', 'Stimmung (1-5)', 'Energie', 'Hunger', 'Schlaf', 'Beschwerden', 'Ruhepuls', 'Notiz'], (D.checks || []).map(c => [dt(c.d), c.mood, c.energy ?? '', c.hunger ?? '', c.sleep ?? '', q(Object.entries(c.sym || {}).map(([k, v]) => (SYMS.find(s => s[0] === k)?.[1] || k) + (v === 2 ? ' stark' : '')).join(', ')), c.rhr ?? '', q(c.note || '')])],
+    ['Training', ['Datum', 'Art', 'Titel', 'Minuten', 'km', 'kcal verbrannt'], D.workouts.map(w => [dt(w.d), w.kind === 'lauf' ? 'Lauf' : 'Kraft', q(w.title || ''), n(w.min), n(w.km), burned(w)])],
+    ['Saetze', ['Datum', 'Titel', 'Uebung', 'Satz', 'kg', 'Wdh', 'Reserve'], D.workouts.filter(w => w.kind !== 'lauf').flatMap(w => (w.sets || []).map(s => [dt(w.d), q(w.title), q(DATA.ex[s.ex]?.n || s.ex), s.i + 1, n(s.w), s.r, s.rir ?? '']))]
+  ];
+  const text = '﻿' + parts.map(p => `${p[0]}\n${p[1].join(';')}\n${p[2].map(r => r.join(';')).join('\n')}`).join('\n\n');
+  const ok = await Native.save(`OpenReta-Tabelle-${toDateInput(Date.now())}.csv`, 'text/csv', text);
+  toast(ok ? 'Tabelle gespeichert' : 'Nicht gespeichert');
+}
+
+/* Injektionen und Vial */
+function siteButtons(current) {
+  return `<div class="small mute" style="font-weight:900;margin:4px 0 6px">Stelle</div><div class="sitegrid" id="sites">${SITES.map(s => `<button type="button" aria-pressed="${s === current}" data-site="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
+}
+function injSheet(item) {
+  let cmp = item ? cmpOf(item) : cmpOf(activeVial() || lastInj());
+  const li = [...D.inj].reverse().find(i => cmpOf(i) === cmp) || lastInj();
+  const sel0 = item ? item.site : nextSite();
+  const fields = [{id: 'd', l: 'Zeitpunkt', type: 'datetime', v: item ? item.d : Date.now()}, {id: 'mg', l: 'Dosis', u: 'mg', v: item ? item.mg : (li ? li.mg : D.calc.dose)}, {type: 'html', html: `<div class="card" style="padding:12px"><div class="row between"><b>Stelle</b><span class="chip" style="--c:var(--ind)" id="siteSel">${esc(sel0)}</span></div><div id="sites" data-sel="${esc(sel0)}" style="margin-top:6px">${siteMap(sel0, true)}</div><p class="small mute" style="margin:4px 0 0;text-align:center">Antippen zum Wählen. Rot: in den letzten 3 Tagen benutzt.</p></div>`}, {id: 'note', l: 'Notiz', type: 'text', v: item?.note || '', ph: 'optional'}];
+  let vialOf = item ? D.vials.find(x => x.id === item.vial) : vialFor(cmp);
+  formSheet({title: item ? 'Injektion ändern' : 'Injektion eintragen', fields, top: `${cmpChips(cmp, 'icmp')}<p class="small mute" id="unitsHint" style="margin-top:-6px"></p>`,
+    onSave: x => {
+      if (!x.mg || x.mg <= 0) { toast('Bitte eine Dosis eintragen.'); return false; }
+      const site = $('#sites').dataset.sel || '';
+      const units = vialOf ? x.mg / conc(vialOf) * 100 : undefined;
+      const c = cmp === 'reta' ? undefined : cmp;
+      if (item) Object.assign(item, {d: x.d, mg: x.mg, site, note: x.note, units, cmp: c, vial: vialOf?.id});
+      else D.inj.push({id: uid(), d: x.d, mg: x.mg, site, note: x.note, vial: vialOf?.id, units, cmp: c});
+      sortBy('inj');
+      if (!item) { toast(`Eingetragen. Nächste ${countdown(nextDue())}.`); }
+    },
+    onDelete: item ? () => { D.inj = D.inj.filter(i => i !== item); } : null});
+  const upd = () => { const h = $('#unitsHint'); if (!h) return; if (!vialOf) { h.textContent = fmtN('Kein aktives {n}-Vial. Leg eins an, dann zieht die App jede Dosis ab und zeigt die Einheiten.', CMPS[cmp].s); return; } const mg = num($('#f_mg').value) || 0; h.textContent = `${fmt(mg / conc(vialOf) * 100)} Einheiten auf der U-100-Spritze (${fmt(mg / conc(vialOf), 3)} ml). Im Vial danach ${fmt(Math.max(vialLeft(vialOf) - (item ? 0 : mg), 0), 2)} mg.`; };
+  $('#f_mg').addEventListener('input', upd); upd();
+  $('#icmp').onclick = e => { const b = e.target.closest('[data-cmp]'); if (!b) return; cmp = b.dataset.cmp; document.querySelectorAll('#icmp [data-cmp]').forEach(x => x.setAttribute('aria-pressed', x.dataset.cmp === cmp)); vialOf = item && cmpOf(item) === cmp ? D.vials.find(x => x.id === item.vial) : vialFor(cmp); if (!item) { const l = [...D.inj].reverse().find(i => cmpOf(i) === cmp); if (l) $('#f_mg').value = fmt(l.mg, 3); } upd(); };
+  $('#sites').addEventListener('click', e => { const b = e.target.closest('[data-site]'); if (!b) return; const s = b.dataset.site; $('#sites').dataset.sel = s; $('#sites').innerHTML = siteMap(s, true); $('#siteSel').textContent = s; Native.vibrate(15); });
+}
+/* Dosis bewusst auslassen oder Pause eintragen */
+function skipSheet(item) {
+  let kind = item ? item.kind : 'skip';
+  const due = nextDue();
+  formSheet({title: item ? 'Eintrag ändern' : 'Auslassen oder Pause', col: 'var(--ind)',
+    top: `<div class="seg" id="skKind" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:10px"><button data-k="skip">Eine Dosis</button><button data-k="pause">Pause</button></div><p class="small mute" id="skHint" style="margin-top:0"></p>`,
+    fields: [{id: 'd', l: 'Datum', type: 'date', v: item ? item.d : (due && due < Date.now() + DAY ? due : Date.now())}, {id: 'until', l: 'Ende (optional)', type: 'date', v: item?.until || Date.now() + 14 * DAY}, {type: 'html', html: `<label class="f" for="f_open">Ohne Enddatum<input id="f_open" type="checkbox" class="sw" ${item && item.kind === 'pause' && !item.until ? 'checked' : ''}></label>`}, {id: 'reason', l: 'Grund', type: 'select', v: item?.reason || (kind === 'skip' ? 'interval' : 'break'), options: [['', 'Keine Angabe'], ...SKIP_REASONS]}, {id: 'note', l: 'Notiz', type: 'text', v: item?.note || '', ph: 'optional'}],
+    onSave: x => {
+      const open = kind === 'pause' && $('#f_open').checked;
+      const until = kind === 'pause' && !open ? atHour(x.until) : undefined;
+      if (until && until <= x.d) { toast('Das Ende muss nach dem Beginn liegen.'); return false; }
+      const rec = {kind, d: kind === 'pause' ? dayStart(x.d) : x.d, until, reason: x.reason || undefined, note: x.note || undefined};
+      if (item) Object.assign(item, rec); else D.skips.push({id: uid(), ...rec});
+      sortBy('skips');
+      toast(kind === 'skip' ? fmtN('Eingetragen. Nächste {n}.', countdown(nextDue())) : 'Pause eingetragen');
+    },
+    onDelete: item ? () => { D.skips = D.skips.filter(i => i !== item); } : null});
+  const draw = () => {
+    document.querySelectorAll('#skKind button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === kind));
+    const pause = kind === 'pause', open = $('#f_open').checked;
+    $('#f_until').closest('label').style.display = pause && !open ? '' : 'none';
+    $('#f_open').closest('label').style.display = pause ? '' : 'none';
+    $('#f_d').closest('label').firstChild.textContent = pause ? 'Beginn' : 'Datum';
+    $('#skHint').textContent = pause ? 'Für mehrere Tage oder Wochen ohne Spritze. Solange die Pause läuft, gibt es keine Erinnerung und nichts ist „überfällig“. Am Ende erinnert dich die App.' : 'Du lässt eine fällige Dosis bewusst aus, z. B. bei einem Intervall-Plan. Die nächste Fälligkeit verschiebt sich um ein Intervall.';
+  };
+  $('#skKind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; kind = b.dataset.k; if (!item) $('#f_reason').value = kind === 'skip' ? 'interval' : 'break'; draw(); };
+  $('#f_open').onchange = draw;
+  draw();
+}
+function endPause() {
+  const p = activePause(); if (!p) return;
+  confirmSheet('Pause heute beenden?', 'Pause beenden', () => { p.until = Date.now(); commit(); toast('Pause beendet. Die nächste Injektion ist jetzt fällig.'); }, 'var(--ind)');
+}
+const cmpChips = (sel, id = 'cmpSel') => `<div class="small mute" style="font-weight:900;margin:2px 0 6px">Wirkstoff</div><div class="cchips" id="${id}">${CMP_KEYS.map(k => `<button type="button" data-cmp="${k}" aria-pressed="${k === sel}" style="--c:${CMPS[k].c}">${CMPS[k].s}</button>`).join('')}</div>`;
+function newVialSheet(addCmp) {
+  let type = D.settings.lastCont === 'pen' ? 'pen' : 'vial';
+  const act = activeVials().map(cmpOf);
+  let cmp = addCmp ? (CMP_KEYS.find(k => !act.includes(k)) || 'reta') : cmpOf(activeVial() || D.inj[D.inj.length - 1]);
+  formSheet({title: 'Vial oder Pen anlegen', col: 'var(--vio)', fields: [{id: 'd', l: 'Gemischt am', type: 'date', v: Date.now()}, {id: 'mg', l: 'Wirkstoff', u: 'mg', v: D.calc.vial || 10}, {id: 'ml', l: 'BAC-Wasser', u: 'ml', v: D.calc.water || 2}, {id: 'units', l: 'Füllmenge', u: 'E', v: D.settings.penUnits || 80}, {id: 'exp', l: 'Haltbar bis', type: 'date', v: Date.now() + (D.settings.vialDays || 28) * DAY}, {type: 'html', html: `<p class="small mute" style="margin-top:-4px">Datum laut Packungsbeilage, Hersteller oder Apotheke eintragen. Vorgabe: ${D.settings.vialDays || 28} Tage nach dem Anmischen. Die App erinnert 2 Tage vorher und am Tag selbst.</p>`}],
+    top: `${cmpChips(cmp)}<div class="row" style="gap:12px;justify-content:center;margin-bottom:8px;color:var(--ink)" id="vtypes"></div><p class="small mute" id="cmpNote" style="margin-top:-4px"></p>
+      <div class="row" style="gap:8px;margin-bottom:10px">${[10, 20].map(m => `<button class="btn ghost" style="--c:var(--vio);padding:10px" data-vmg="${m}">${m} mg</button>`).join('')}</div>`,
+    onSave: x => {
+      const pen = type === 'pen', ml = pen ? (x.units || 0) / 100 : x.ml;
+      if (!x.mg || !ml) { toast(pen ? 'Bitte Wirkstoff und Füllmenge eintragen.' : 'Bitte Wirkstoff und Wasser eintragen.'); return false; }
+      for (const o of D.vials) if (o.active && cmpOf(o) === cmp) { o.active = false; o.finished = Date.now(); }
+      const id = uid(), others = activeVials().filter(o => cmpOf(o) !== cmp).length;
+      D.vials.push({id, cmp: cmp === 'reta' ? undefined : cmp, type: pen ? 'pen' : undefined, mixed: x.d, total: x.mg, water: ml, adj: 0, active: true, exp: x.exp > x.d ? x.exp : undefined});
+      U.vialSel = id;
+      if (others && !D.settings.comboSeen) { D.settings.comboSeen = 1; setTimeout(comboSheet, 300); }
+      if (x.exp > x.d) D.settings.vialDays = Math.max(1, Math.round((dayStart(x.exp) - dayStart(x.d)) / DAY));
+      D.settings.lastCont = type; if (pen) D.settings.penUnits = x.units; else { D.calc.vial = x.mg; D.calc.water = x.ml; }
+    }});
+  const drawTypes = () => { $('#vtypes').innerHTML = `<button class="ctype" data-vtype="vial">${vialSVG(.7, 30, cmp)}<b>Vial</b></button><button class="ctype" data-vtype="pen">${penSVG(.7, 30, cmp)}<b>Pen</b></button>`; document.querySelectorAll('[data-vtype]').forEach(b => b.onclick = () => setType(b.dataset.vtype)); };
+  const setCmp = k => {
+    cmp = k; document.querySelectorAll('#cmpSel [data-cmp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cmp === k));
+    const old = vialFor(k), other = activeVials().filter(o => cmpOf(o) !== k);
+    $('#cmpNote').textContent = old ? fmtN('Das bisherige aktive {n} wird damit abgeschlossen.', `${CMPS[k].s}-${isPen(old) ? 'Pen' : 'Vial'}`) : other.length ? 'Kommt als weiterer Wirkstoff neben dein aktives Vial. Beim Eintragen wählst du, woraus du spritzt.' : '';
+    drawTypes(); setType(type);
+  };
+  $('#cmpSel').onclick = e => { const b = e.target.closest('[data-cmp]'); if (b) setCmp(b.dataset.cmp); };
+  const setType = t => {
+    type = t;
+    document.querySelectorAll('[data-vtype]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vtype === t));
+    $('#f_ml').closest('label').style.display = t === 'pen' ? 'none' : '';
+    $('#f_units').closest('label').style.display = t === 'pen' ? '' : 'none';
+    const dl = $('#f_d').closest('label'); dl.firstChild.textContent = t === 'pen' ? 'Angebrochen am' : 'Gemischt am';
+  };
+  setCmp(cmp);
+  document.querySelectorAll('[data-vmg]').forEach(b => b.onclick = () => { $('#f_mg').value = b.dataset.vmg; });
+  $('#f_d').addEventListener('change', () => { const t = new Date($('#f_d').value + 'T12:00').getTime(); if (!isNaN(t)) $('#f_exp').value = toDateInput(t + (D.settings.vialDays || 28) * DAY); });
+}
+function vialFixSheet() {
+  const v = activeVial(); if (!v) return;
+  formSheet({title: `${contName(v)} ändern`, col: 'var(--vio)', fields: [{id: 'mixed', l: 'Gemischt am', type: 'date', v: v.mixed}, {id: 'exp', l: 'Haltbar bis', type: 'date', v: v.exp || (v.mixed + (D.settings.vialDays || 28) * DAY)}, {id: 'left', l: 'Tatsächlich noch drin', u: 'mg', v: Math.round(vialLeft(v) * 100) / 100}],
+    extra: `<p class="small mute">„Tatsächlich noch drin“ nur ändern, wenn etwas fehlt, das nicht eingetragen ist. Für eine Dosis für jemand anderen oder Verworfenes besser „Entnahme“ nutzen.</p><button class="btn ghost" style="--c:var(--ora);margin-bottom:10px" id="vialDone">${ic('archive')}${contName(v)} ist leer, abschließen</button>`,
+    onSave: x => { if (x.left == null) return false; v.mixed = x.mixed; v.exp = x.exp > x.mixed ? x.exp : undefined; const diff = vialLeft(v) - x.left; if (Math.abs(diff) > .0001) v.adj = (v.adj || 0) + diff; expKey = ''; }});
+  $('#vialDone').onclick = () => { v.active = false; v.finished = Date.now(); closeSheet(); commit(); };
+}
+function vialListSheet() {
+  const list = [...D.vials].reverse();
+  sheet(`<h2 class="sh">Alle Vials und Pens</h2>${list.map(v => { const sh = vialOuts(v).filter(o => o.kind === 'share').reduce((s, o) => s + o.mg, 0); return `<div class="item"><div style="color:var(--ink)">${contSVG(v, vialLeft(v) / v.total, 18)}</div><div style="flex:1"><b>${contName(v)}: ${contSize(v)}</b><div class="small mute">Gemischt ${fdate(v.mixed)}${v.exp ? `, haltbar bis ${fdate(v.exp)}` : ''}${v.active ? ', aktiv' : v.finished ? `, abgeschlossen ${fdate(v.finished)}` : ''}</div><div class="small mute">Du ${fmt(vialOwn(v), 2)} mg${sh ? `, andere ${fmt(sh, 2)} mg` : ''}</div></div><b class="num">${fmt(vialLeft(v), 2)} mg</b></div>`; }).join('')}<button class="btn" style="margin-top:12px" data-close>Fertig</button>`);
+}
+/* Entnahme: Dosis für jemand anderen, verworfen oder sonstiges. Zieht vom Vial ab, zählt nicht als eigene Injektion. */
+function outSheet(item) {
+  const v = item ? D.vials.find(x => x.id === item.vial) : activeVial();
+  if (!v && !item) { toast('Erst ein Vial anlegen.'); return; }
+  const last = [...(D.outs || [])].reverse().find(o => o.kind === 'share');
+  let kind = item ? item.kind : 'share';
+  const names = [...new Set((D.outs || []).filter(o => o.who).map(o => o.who))].slice(-4);
+  const fields = [{id: 'd', l: 'Zeitpunkt', type: 'datetime', v: item ? item.d : Date.now()}, {id: 'mg', l: 'Menge', u: 'mg', v: item ? item.mg : (last ? last.mg : D.calc.dose)},
+    {type: 'html', html: `<p class="small mute" id="outHint" style="margin-top:-6px"></p>`},
+    {id: 'who', l: 'Für wen', type: 'text', v: item ? item.who || '' : (last?.who || ''), ph: 'z. B. Sam'},
+    {type: 'html', html: names.length ? `<div class="chips" id="whoChips" style="margin:-4px 0 10px">${names.map(n => `<button type="button" class="chip preset" style="--c:var(--teal)" data-who="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''},
+    {id: 'note', l: 'Notiz', type: 'text', v: item?.note || '', ph: 'optional'}];
+  formSheet({title: item ? 'Entnahme ändern' : 'Entnahme aus dem Vial', col: 'var(--teal)', fields,
+    top: `<div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px" id="outKind">${Object.entries(OUT_KINDS).map(([k, x]) => `<button type="button" aria-pressed="${k === kind}" data-kind="${k}">${x[0].replace('Für jemand anderen', 'Jemand anderes')}</button>`).join('')}</div>`,
+    onSave: x => {
+      if (!x.mg || x.mg <= 0) { toast('Bitte eine Menge eintragen.'); return false; }
+      const e = {d: x.d, mg: x.mg, kind, who: kind === 'share' ? x.who : '', note: x.note};
+      if (item) Object.assign(item, e); else (D.outs = D.outs || []).push({id: uid(), vial: v.id, ...e});
+      D.outs.sort((a, b) => a.d - b.d);
+      if (!item) toast(`${fmt(x.mg, 2)} mg abgezogen. Im Vial: ${fmt(vialLeft(v), 2)} mg.`);
+    },
+    onDelete: item ? () => { D.outs = D.outs.filter(o => o !== item); } : null});
+  const upd = () => {
+    const mg = num($('#f_mg').value) || 0, h = $('#outHint');
+    if (h && v) h.textContent = `${fmt(mg / conc(v) * 100)} Einheiten (${fmt(mg / conc(v), 3)} ml). Im Vial danach ${fmt(Math.max(vialLeft(v) - (item ? 0 : mg), 0), 2)} mg.`;
+    const who = $('#f_who')?.closest('label'); if (who) who.style.display = kind === 'share' ? '' : 'none';
+    const chips = $('#whoChips'); if (chips) chips.style.display = kind === 'share' ? '' : 'none';
+  };
+  $('#f_mg').addEventListener('input', upd);
+  $('#outKind').addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (!b) return; kind = b.dataset.kind; document.querySelectorAll('#outKind button').forEach(x => x.setAttribute('aria-pressed', x === b)); upd(); });
+  $('#whoChips')?.addEventListener('click', e => { const b = e.target.closest('[data-who]'); if (b) $('#f_who').value = b.dataset.who; });
+  upd();
+}
+
+/* Körper */
+function weightSheet(item) {
+  const l = lastW();
+  const fields = [{id: 'd', l: 'Datum', type: 'datetime', v: item ? item.d : Date.now()}, {id: 'kg', l: 'Gewicht', u: 'kg', v: item ? item.kg : l?.kg}, {id: 'bf', l: 'Körperfett', u: '%', v: item?.bf, ph: 'optional'}, {id: 'mu', l: 'Muskelmasse', u: 'kg', v: item?.mu, ph: 'optional'}, {id: 'water', l: 'Körperwasser', u: '%', v: item?.water, ph: 'optional'},
+    {type: 'html', html: '<div class="section-title">Umfänge (optional)</div>'}, {id: 'waist', l: 'Bauch', u: 'cm', v: item?.waist}, {id: 'hip', l: 'Hüfte', u: 'cm', v: item?.hip}, {id: 'chest', l: 'Brust', u: 'cm', v: item?.chest}, {id: 'arm', l: 'Oberarm', u: 'cm', v: item?.arm}, {id: 'thigh', l: 'Oberschenkel', u: 'cm', v: item?.thigh}];
+  formSheet({title: item ? 'Messung ändern' : 'Messung eintragen', col: 'var(--teal)', fields,
+    onSave: x => {
+      if (!x.kg || x.kg < 25 || x.kg > 400) { toast('Bitte ein gültiges Gewicht eintragen.'); return false; }
+      const e = {d: x.d, kg: x.kg}; for (const k of ['bf', 'mu', 'water', 'waist', 'hip', 'chest', 'arm', 'thigh']) e[k] = x[k] || undefined;
+      let entry = item;
+      if (item) { for (const k of Object.keys(e)) item[k] = e[k]; } else { entry = {id: uid(), ...e}; D.weights.push(entry); }
+      sortBy('weights');
+      if (entry.src !== 'hc') hcPush([hcWeight(entry)]);
+    },
+    onDelete: item ? () => { D.weights = D.weights.filter(w => w !== item); if (item.src !== 'hc') hcDel('weight', item.id); } : null});
+}
+
+/* Ernährung */
+const mealNow = ts => { const h = new Date(ts).getHours(); return h < 11 ? 'Frühstück' : h < 15 ? 'Mittagessen' : h < 22 ? 'Abendessen' : 'Snack'; };
+const foodTs = () => U.foodDay === 0 ? Date.now() : dayStart(Date.now()) + U.foodDay * DAY + 12 * 3600e3;
+const MEALS = ['Frühstück', 'Mittagessen', 'Abendessen', 'Snack'];
+function addFood(f, meal) {
+  const d = foodTs();
+  const entry = {id: uid(), d, meal: meal || mealNow(d), n: f.n || 'Lebensmittel', g: f.g || undefined, kcal: Math.round(f.kcal || 0), p: Math.round((f.p || 0) * 10) / 10, c: Math.round((f.c || 0) * 10) / 10, f: Math.round((f.f || 0) * 10) / 10};
+  D.foods.push(entry);
+  sortBy('foods');
+  hcPush([hcFood(entry)]);
+  return entry;
+}
+const isFav = n => D.favs.some(x => x.n === n);
+function toggleFav(f) {
+  const i = D.favs.findIndex(x => x.n === f.n);
+  if (i >= 0) { D.favs.splice(i, 1); toast('Aus Favoriten entfernt'); } else { D.favs.push({id: uid(), n: f.n, g: f.g, kcal: f.kcal, p: f.p, c: f.c, f: f.f}); toast('Als Favorit gespeichert'); }
+}
+function foodSheet(item) {
+  const fields = [{id: 'n', l: 'Lebensmittel', type: 'text', v: item?.n || '', ph: 'z. B. Skyr'}, {id: 'g', l: 'Menge', u: 'g', v: item?.g, ph: 'optional'}, {id: 'kcal', l: 'Kalorien', u: 'kcal', v: item?.kcal}, {id: 'p', l: 'Eiweiß', u: 'g', v: item?.p}, {id: 'c', l: 'Kohlenhydrate', u: 'g', v: item?.c}, {id: 'f', l: 'Fett', u: 'g', v: item?.f}, {id: 'meal', l: 'Mahlzeit', type: 'select', v: item?.meal || mealNow(foodTs()), options: MEALS.map(m => [m, m])}];
+  formSheet({title: item ? 'Eintrag ändern' : 'Manuell eintragen', col: 'var(--teal)', fields,
+    extra: `<label class="f" for="f_fav">Als Favorit merken<input id="f_fav" type="checkbox" class="sw" ${item && isFav(item.n) ? 'checked' : ''}></label>`,
+    onSave: x => {
+      if (!x.n) { toast('Bitte einen Namen eintragen.'); return false; }
+      const e = {n: x.n, g: x.g || undefined, kcal: x.kcal || 0, p: x.p || 0, c: x.c || 0, f: x.f || 0};
+      if (item) { const was = isFav(item.n); Object.assign(item, e, {meal: x.meal}); hcPush([hcFood(item)]); if ($('#f_fav').checked !== isFav(item.n) || (was && $('#f_fav').checked)) { D.favs = D.favs.filter(z => z.n !== item.n); if ($('#f_fav').checked) D.favs.push({...e}); } }
+      else { addFood(e, x.meal); if ($('#f_fav').checked && !isFav(e.n)) D.favs.push({...e}); }
+    },
+    onDelete: item ? () => { D.foods = D.foods.filter(f => f !== item); hcDel('food', item.id); } : null});
+}
+function favsSheet() {
+  if (!D.favs.length) { sheet(`<h2 class="sh">Favoriten</h2><p class="mute">Noch keine Favoriten. Beim Eintragen „Als Favorit merken“ einschalten oder einen Eintrag antippen und als Favorit speichern.</p><button class="btn" data-close>OK</button>`); return; }
+  sheet(`<h2 class="sh">Favoriten</h2><div>${D.favs.map((f, i) => `<div class="item" data-fav="${i}">${tile('star', 'var(--carb)')}<div style="flex:1"><b>${esc(f.n)}</b><div class="small mute">${f.g ? fmt(f.g, 0) + ' g, ' : ''}E ${fmt(f.p, 0)} K ${fmt(f.c, 0)} F ${fmt(f.f, 0)}</div></div><b class="num">${fmt(f.kcal, 0)} kcal</b><button class="iconbtn" data-unfav="${i}" aria-label="Favorit entfernen" style="width:38px;height:38px">${ic('x')}</button></div>`).join('')}</div><p class="small mute">Antippen trägt die Portion ein.</p>`);
+  $('#sbg').addEventListener('click', e => {
+    const un = e.target.closest('[data-unfav]'); if (un) { D.favs.splice(+un.dataset.unfav, 1); save(); favsSheet(); return; }
+    const x = e.target.closest('[data-fav]'); if (!x) return;
+    addFood({...D.favs[+x.dataset.fav]}); closeSheet(); commit(); toast('Eingetragen');
+  });
+}
+
+/* Kamera */
+async function startCamera(video) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('Kamera nicht verfügbar');
+  const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 1280}}, audio: false});
+  U.stream = stream; video.srcObject = stream; await video.play().catch(() => {});
+}
+function stopCamera() {
+  if (U.scanTimer) { clearInterval(U.scanTimer); U.scanTimer = null; }
+  if (U.stream) { U.stream.getTracks().forEach(t => t.stop()); U.stream = null; }
+}
+function shrink(src, maxSide = 1024) {
+  const w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height;
+  const k = Math.min(1, maxSide / Math.max(w, h)), cv = document.createElement('canvas');
+  cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/jpeg', .82);
+}
+const aiReady = () => WEB ? !!Cloud.sample : !!D.settings.apiKey;
+function photoSheet() {
+  if (!aiReady()) return noKeySheet();
+  if (WEB) return webPhotoSheet();
+  sheet(`<h2 class="sh">Foto vom Essen</h2><div class="cam"><video playsinline muted></video><div class="msg" id="camMsg">Kamera startet …</div></div>
+    <textarea id="photoNote" placeholder="Optional: was ist drauf oder wie viel? z. B. „große Portion, mit Olivenöl“" style="min-height:64px"></textarea>
+    <button class="btn" style="--c:var(--ora)" id="snap">${ic('camera')}Foto aufnehmen</button>
+    <label class="btn ghost" style="--c:var(--ora);margin-top:10px">${ic('image')}Aus der Galerie<input type="file" accept="image/*" id="pickImg" hidden></label>`);
+  const video = $('.cam video');
+  startCamera(video).then(() => { const m = $('#camMsg'); if (m) m.textContent = ''; }).catch(() => { const m = $('#camMsg'); if (m) m.textContent = 'Kamera nicht verfügbar. Nimm ein Bild aus der Galerie.'; });
+  $('#snap').onclick = () => { if (!U.stream || !video.videoWidth) { toast('Kamera noch nicht bereit'); return; } const img = shrink(video); const note = $('#photoNote').value; stopCamera(); analyze(note, img); };
+  $('#pickImg').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const note = $('#photoNote').value, r = new FileReader();
+    r.onload = () => { const im = new Image(); im.onload = () => analyze(note, shrink(im)); im.onerror = () => toast('Bild konnte nicht gelesen werden'); im.src = r.result; };
+    r.readAsDataURL(f);
+  };
+}
+function chatSheet() {
+  if (!aiReady()) return noKeySheet();
+  sheet(`<h2 class="sh">Per Chat eintragen</h2><p class="mute" style="margin-top:-6px">Schreib, was du gegessen hast, gern mit Mengen.</p>
+    <textarea id="chatText" placeholder="z. B. 2 Eier, 1 Scheibe Vollkornbrot mit Butter, Kaffee mit Milch"></textarea>
+    <button class="btn" style="--c:var(--vio)" id="chatGo">${ic('sparkles')}Nährwerte schätzen</button>`);
+  $('#chatText').focus();
+  $('#chatGo').onclick = () => { const t = $('#chatText').value.trim(); if (!t) { toast('Bitte etwas eintragen.'); return; } analyze(t, null); };
+}
+function noKeySheet(ctx) {
+  const alt = `<div class="card" style="padding:12px;margin:12px 0"><b>Ohne Schlüssel:</b><p class="small mute" style="margin:4px 0 8px">Frag Claude oder eine andere KI in deren App (z. B. mit deinem Abo) und füg die Antwort hier ein.</p><button class="btn" style="--c:var(--pro)" id="goPaste">${ic('clipboard-paste')}KI-Antwort einfügen</button></div>`;
+  if (!WEB) setTimeout(() => { const b = $('#goPaste'); if (b) b.onclick = () => pasteSheet(ctx || 'food'); }, 0);
+  if (WEB) { sheet(`<h2 class="sh">KI gerade nicht verfügbar</h2><p class="mute">Foto und Chat nutzen dein Claude-Konto. In dieser Ansicht ist das gerade nicht möglich. Öffne die App angemeldet in Claude und versuch es noch einmal.</p><button class="btn" data-close>OK</button>`); return; }
+  sheet(`<h2 class="sh">KI einrichten</h2><p class="mute">Für Foto und Chat braucht die App einen API-Schlüssel von Anthropic. Den legst du einmal in den Einstellungen ab.</p>
+    ${alt}<p class="small mute" style="margin-bottom:4px"><b>Mit Schlüssel</b> (eigenes Guthaben, getrennt vom Claude-Abo):</p>
+    <ol class="small" style="padding-left:20px"><li>Auf console.anthropic.com anmelden und etwas Guthaben aufladen.</li><li>Unter „API Keys“ einen Schlüssel erstellen und kopieren.</li><li>In der App auf „KI verbinden“ tippen und einfügen.</li></ol>
+    <button class="btn" id="goSettings">${ic('plug-zap')}KI verbinden</button><button class="btn ghost" style="margin-top:10px" data-close>Später</button>`);
+  $('#goSettings').onclick = apiSheet;
+}
+async function analyze(text, image) {
+  sheet(`<h2 class="sh">${image ? 'Foto wird ausgewertet' : 'Wird ausgewertet'}</h2>${image ? `<img src="${image}" alt="" style="width:100%;border-radius:16px;max-height:240px;object-fit:cover">` : ''}<div class="spinner" role="status" aria-label="Lädt"></div><p class="mute" style="text-align:center">Einen Moment …</p>`);
+  const prompt = `Du schätzt Nährwerte für eine Ernährungs-App. ${image ? 'Schau dir das Foto der Mahlzeit an.' : ''}${text ? ` Angaben des Nutzers: ${text}` : ''}
+Antworte nur mit JSON, ohne weiteren Text, in diesem Format:
+{"items":[{"name":"Hähnchenbrust gebraten","grams":150,"kcal":250,"protein":46,"carbs":0,"fat":7}],"hint":"kurzer Hinweis auf Deutsch, z. B. wie sicher die Schätzung ist"}
+Ein Eintrag pro erkennbarer Komponente, Namen auf Deutsch, Werte für die gezeigte oder beschriebene Portion. Wenn nichts Essbares zu sehen ist, gib eine leere Liste und erkläre es im hint.`;
+  const content = [];
+  if (image) content.push({type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: image.split(',')[1]}});
+  content.push({type: 'text', text: prompt});
+  if (WEB && Cloud.sample) {
+    try {
+      const parsed = await Cloud.sample.json(prompt + (image ? '\nDas Foto ist angehängt.' : ''), image ? {images: [dataUrlToBlob(image)]} : {});
+      const n = v => Math.max(Number(String(v ?? 0).replace(',', '.')) || 0, 0);
+      const items = (parsed?.items || []).map(i => ({n: String(i.name || 'Lebensmittel'), g: n(i.grams), kcal: n(i.kcal), p: n(i.protein), c: n(i.carbs), f: n(i.fat)}));
+      if (sheetOpen()) resultSheet(items, String(parsed?.hint || ''), image);
+    } catch (e) {
+      if (sheetOpen()) sheet(`<h2 class="sh">Hat nicht geklappt</h2><p class="mute">${esc(sampleError(e))}</p><button class="btn" data-close>OK</button>`);
+    }
+    return;
+  }
+  try {
+    const res = await xfetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: {'content-type': 'application/json', 'x-api-key': D.settings.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'}, body: JSON.stringify({model: D.settings.model || 'claude-sonnet-5-5', max_tokens: 1200, messages: [{role: 'user', content}]})});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(res.status === 401 ? 'Der API-Schlüssel stimmt nicht.' : res.status === 404 ? 'Das Modell gibt es so nicht. Prüf den Namen in den Einstellungen.' : data?.error?.message || `Fehler ${res.status}`);
+    const out = (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+    const m = out.match(/\{[\s\S]*\}/); if (!m) throw new Error('Keine Nährwerte erkannt.');
+    const parsed = JSON.parse(m[0]);
+    const n = v => Math.max(Number(String(v ?? 0).replace(',', '.')) || 0, 0);
+    const items = (parsed.items || []).map(i => ({n: String(i.name || 'Lebensmittel'), g: n(i.grams), kcal: n(i.kcal), p: n(i.protein), c: n(i.carbs), f: n(i.fat)}));
+    if (!sheetOpen()) return;
+    resultSheet(items, parsed.hint || '', image);
+  } catch (e) {
+    if (!sheetOpen()) return;
+    sheet(`<h2 class="sh">Hat nicht geklappt</h2><p class="mute">${esc(e.message === 'Failed to fetch' ? 'Keine Verbindung. Prüf dein Internet.' : e.message)}</p><button class="btn" data-close>OK</button>`);
+  }
+}
+function resultSheet(items, hint, image, after) {
+  const row = (it, i) => `<div class="ai-item" data-ai="${i}"><div class="row" style="gap:8px"><input type="checkbox" class="sw" data-k="on" checked aria-label="Übernehmen"><input class="name" data-k="n" value="${esc(it.n)}" aria-label="Name"></div><div class="grid">${[['g', 'g'], ['kcal', 'kcal'], ['p', 'E'], ['c', 'K'], ['f', 'F']].map(([k, l]) => `<label>${l}<input data-k="${k}" inputmode="decimal" value="${fmt(it[k], 1)}"></label>`).join('')}</div></div>`;
+  sheet(`<h2 class="sh">Erkannt</h2>${image ? `<img src="${image}" alt="" style="width:100%;border-radius:16px;max-height:180px;object-fit:cover;margin-bottom:10px">` : ''}
+    ${items.length ? items.map(row).join('') : '<p class="mute">Nichts Essbares erkannt.</p>'}
+    ${hint ? `<p class="small mute">${esc(hint)}</p>` : ''}
+    <div id="aiTotal" class="card" style="padding:12px"></div>
+    ${fieldHtml({id: 'meal', l: 'Mahlzeit', type: 'select', v: mealNow(foodTs()), options: MEALS.map(m => [m, m])})}
+    <button class="btn" style="--c:var(--ora)" id="aiSave" ${items.length ? '' : 'disabled'}>${ic('check')}Eintragen</button>
+    <p class="small mute">Werte sind Schätzungen. Du kannst sie vor dem Speichern ändern.</p>`);
+  const read = () => [...document.querySelectorAll('[data-ai]')].map(el => { const g = k => el.querySelector(`[data-k=${k}]`); return {on: g('on').checked, n: g('n').value.trim() || 'Lebensmittel', g: num(g('g').value) || 0, kcal: num(g('kcal').value) || 0, p: num(g('p').value) || 0, c: num(g('c').value) || 0, f: num(g('f').value) || 0}; });
+  const total = () => { const r = read().filter(x => x.on); const t = $('#aiTotal'); if (t) t.innerHTML = `<div class="row between"><b>Zusammen</b><b class="num">${fmt(sum(r, 'kcal'), 0)} kcal</b></div><div class="chips" style="margin-top:6px">${chip(`Eiweiß ${fmt(sum(r, 'p'), 0)} g`, 'zap', '#ec4c6a')}${chip(`Kohlenh. ${fmt(sum(r, 'c'), 0)} g`, 'wheat', '#f6ad1f')}${chip(`Fett ${fmt(sum(r, 'f'), 0)} g`, 'droplet', '#3d9cf0')}</div>`; icons(); };
+  total();
+  $('#sbg').addEventListener('input', total); $('#sbg').addEventListener('change', total);
+  $('#aiSave').onclick = () => { const meal = $('#f_meal').value, r = read().filter(x => x.on); r.forEach(x => addFood(x, meal)); closeSheet(); commit(); toast(`${r.length} ${r.length === 1 ? 'Eintrag' : 'Einträge'} gespeichert`); if (after) setTimeout(after, 250); };
+}
+function scanSheet() {
+  if (WEB) return webScanSheet();
+  sheet(`<h2 class="sh">Barcode scannen</h2><div class="cam"><video playsinline muted></video><div class="frame"></div><div class="msg" id="camMsg">Kamera startet …</div></div>
+    <label class="f" for="f_code">Oder Nummer eintippen<span class="row" style="gap:6px"><input id="f_code" type="text" inputmode="numeric" placeholder="4000000000000"><button class="round" id="codeGo" aria-label="Suchen">${ic('search')}</button></span></label>`);
+  const video = $('.cam video'), cv = document.createElement('canvas'), ctx = cv.getContext('2d', {willReadFrequently: true});
+  let reader = null;
+  try {
+    const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128]);
+    hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+    reader = new ZXing.MultiFormatReader(); reader.setHints(hints);
+  } catch (e) {}
+  const native = 'BarcodeDetector' in window ? new BarcodeDetector({formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128']}) : null;
+  let busy = false;
+  const found = code => { stopCamera(); Native.vibrate(80); lookup(code); };
+  startCamera(video).then(() => {
+    const m = $('#camMsg'); if (m) m.textContent = 'Barcode in den Rahmen halten';
+    U.scanTimer = setInterval(async () => {
+      if (busy || !video.videoWidth) return; busy = true;
+      try {
+        if (native) { const r = await native.detect(video); if (r[0]?.rawValue) { found(r[0].rawValue); return; } }
+        if (reader) {
+          const vw = video.videoWidth, vh = video.videoHeight, cw = Math.round(vw * .9), ch = Math.round(vh * .4);
+          cv.width = cw; cv.height = ch; ctx.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, cw, ch);
+          const src = new ZXing.HTMLCanvasElementLuminanceSource(cv), bmp = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(src));
+          try { const r = reader.decode(bmp); if (r) { found(r.getText()); return; } } catch (e) {}
+        }
+      } catch (e) {} finally { busy = false; }
+    }, 250);
+  }).catch(() => { const m = $('#camMsg'); if (m) m.textContent = 'Kamera nicht verfügbar. Nummer unten eintippen.'; });
+  $('#codeGo').onclick = () => { const c = $('#f_code').value.replace(/\D/g, ''); if (c.length < 6) { toast('Bitte die Nummer unter dem Barcode eintippen.'); return; } stopCamera(); lookup(c); };
+}
+async function lookup(code) {
+  sheet(`<h2 class="sh">Produkt wird gesucht</h2><div class="spinner" role="status" aria-label="Lädt"></div><p class="mute" style="text-align:center">${esc(code)}</p>`);
+  if (WEB) return webLookup(code);
+  try {
+    const res = await xfetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_de,brands,nutriments,serving_quantity,quantity`);
+    const data = await res.json().catch(() => null);
+    if (!sheetOpen()) return;
+    if (!data || data.status !== 1 || !data.product) throw new Error('notfound');
+    const p = data.product, nu = p.nutriments || {};
+    const per = {kcal: nu['energy-kcal_100g'] ?? (nu['energy_100g'] ? nu['energy_100g'] / 4.184 : 0), p: nu.proteins_100g || 0, c: nu.carbohydrates_100g || 0, f: nu.fat_100g || 0};
+    const name = [p.product_name_de || p.product_name || 'Produkt', p.brands ? `(${String(p.brands).split(',')[0]})` : ''].filter(Boolean).join(' ');
+    portionSheet(name, per, Number(p.serving_quantity) || 100);
+  } catch (e) {
+    if (!sheetOpen()) return;
+    sheet(`<h2 class="sh">Nicht gefunden</h2><p class="mute">Zu ${esc(code)} gibt es keine Nährwerte in Open Food Facts${e.message === 'notfound' ? '' : ' oder es gibt keine Verbindung'}. Du kannst es manuell eintragen.</p><button class="btn" style="--c:var(--teal)" id="toManual">${ic('pencil')}Manuell eintragen</button><button class="btn ghost" style="margin-top:10px" data-close>Schließen</button>`);
+    $('#toManual').onclick = () => foodSheet(null);
+  }
+}
+function portionSheet(name, per, grams) {
+  sheet(`<h2 class="sh">${esc(name)}</h2><p class="small mute" style="margin-top:-6px">Pro 100 g: ${fmt(per.kcal, 0)} kcal, E ${fmt(per.p)} g, K ${fmt(per.c)} g, F ${fmt(per.f)} g</p>
+    ${fieldHtml({id: 'g', l: 'Menge', u: 'g', v: grams})}
+    <div class="row" style="gap:6px;margin-bottom:10px">${[50, 100, 150, 200, 250].map(g => `<button class="chip preset" style="--c:var(--ind)" data-gram="${g}">${g} g</button>`).join('')}</div>
+    <div class="card" id="portOut" style="padding:12px"></div>
+    ${fieldHtml({id: 'meal', l: 'Mahlzeit', type: 'select', v: mealNow(foodTs()), options: MEALS.map(m => [m, m])})}
+    <label class="f" for="f_fav">Als Favorit merken<input id="f_fav" type="checkbox" class="sw"></label>
+    <button class="btn" style="--c:var(--ind)" id="portSave">${ic('check')}Eintragen</button>`);
+  const calc = () => { const g = num($('#f_g').value) || 0, k = g / 100; return {n: name, g, kcal: per.kcal * k, p: per.p * k, c: per.c * k, f: per.f * k}; };
+  const upd = () => { const x = calc(); $('#portOut').innerHTML = `<div class="big">${fmt(x.kcal, 0)}<small>kcal</small></div><div class="chips" style="margin-top:6px">${chip(`Eiweiß ${fmt(x.p, 0)} g`, 'zap', '#ec4c6a')}${chip(`Kohlenh. ${fmt(x.c, 0)} g`, 'wheat', '#f6ad1f')}${chip(`Fett ${fmt(x.f, 0)} g`, 'droplet', '#3d9cf0')}</div>`; icons(); };
+  $('#f_g').addEventListener('input', upd); upd();
+  document.querySelectorAll('[data-gram]').forEach(b => b.onclick = () => { $('#f_g').value = b.dataset.gram; upd(); });
+  $('#portSave').onclick = () => { const x = calc(); if (!x.g) { toast('Bitte eine Menge eintragen.'); return; } addFood(x, $('#f_meal').value); if ($('#f_fav').checked && !isFav(x.n)) D.favs.push({n: x.n, g: x.g, kcal: Math.round(x.kcal), p: x.p, c: x.c, f: x.f}); closeSheet(); commit(); toast('Eingetragen'); };
+}
+
+/* Training */
+function exSheet(id, sets = 3) {
+  const e = DATA.ex[id], pl = plannedFor(id, sets), s = suggest(id, sets);
+  sheet(`<div style="color:var(--ink)">${figCanvas(id, 230).replace('class="fig"', 'class="fig" style="width:100%;height:230px;display:block"')}</div>
+  <h2 style="margin-top:14px;font-size:26px">${esc(e.n)}</h2><div class="mute" style="margin-top:-8px;margin-bottom:12px">${esc(e.eq)}</div>
+  <div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px">${[[pl.sets, 'Sätze', 'var(--vio)'], [`${pl.r[0]} bis ${pl.r[1]}`, 'Wdh.', 'var(--teal)'], [pl.rest >= 60 ? fmt(pl.rest / 60) + ' min' : pl.rest + ' s', 'Pause', 'var(--ind)']].map(x => `<div class="card" style="margin:0;padding:10px;text-align:center"><b style="font-size:18px;color:${x[2]}">${x[0]}</b><div class="small mute">${x[1]}</div></div>`).join('')}</div>
+  <div class="card"><b style="color:var(--pro)">${ic('weight')} ${s.w ? `Heute: ${fmt(s.w)} kg${perHand(e) ? ' pro Hand' : ''}` : 'Gewicht'}</b><div class="small mute">${esc(s.text)}</div></div>
+  <div class="card"><h3 style="color:var(--ink);margin-bottom:6px">So geht's</h3>${(e.steps || []).map((x, i) => `<div class="step"><b>${i + 1}</b><span>${esc(x)}</span></div>`).join('')}<div class="small mute">${esc(e.tip)}</div></div>
+  <div class="card"><h3 style="color:var(--ora);margin-bottom:6px">Typische Fehler</h3>${(e.mis || []).map(m => `<div class="row" style="margin:6px 0">${ic('circle-x', 'var(--pro)')}<span>${esc(m)}</span></div>`).join('')}</div>
+  <a class="btn ghost" style="--c:var(--pro);margin-bottom:10px;text-decoration:none" href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.n + ' richtige Ausführung')}" target="_blank" rel="noopener">${ic('youtube')}Videos auf YouTube</a>
+  <button class="btn" data-close style="--c:var(--ind)">Fertig</button>`);
+}
+/* Gerät besetzt: Alternative, später machen oder heute überspringen */
+function busySheet(ei) {
+  const s = D.session, cur = s.ex[ei], alts = alternatives(cur.id).filter(a => !s.ex.some(x => x.id === a)), last = ei === s.ex.length - 1;
+  sheet(`<h2 class="sh">Gerät besetzt?</h2><p class="mute" style="margin-top:-6px">${esc(DATA.ex[cur.id].n)}: Was möchtest du machen?</p>
+    ${alts.length ? `<div class="small mute" style="font-weight:900;margin:4px 0 6px">Alternative, gleiche Muskeln</div><div class="list">${alts.slice(0, 4).map(a => `<div role="button" tabindex="0" data-alt="${a}" style="cursor:pointer">${figCanvas(a, 52)}<div style="flex:1"><b>${esc(DATA.ex[a].n)}</b><div class="small mute">${esc(DATA.ex[a].eq)}</div></div>${ic('chevron-right')}</div>`).join('')}</div>` : ''}
+    ${last ? '' : `<button class="btn ghost" style="--c:var(--ind);margin-top:10px" id="bzLater">${ic('clock')}Später machen, ans Ende schieben</button>`}
+    <button class="btn ghost" style="--c:var(--ora);margin-top:10px" id="bzSkip">${ic('skip-forward')}Heute überspringen</button>
+    <button class="btn ghost" style="margin-top:10px" data-close>Abbrechen</button>`);
+
+  $('#sbg').addEventListener('click', e => { const el = e.target.closest('[data-alt]'); if (!el) return; s.ex[ei] = makeSessionEx(el.dataset.alt, cur.sets.length); closeSheet(); commit(); toast('Übung getauscht'); });
+  const later = $('#bzLater'); if (later) later.onclick = () => { s.ex.push(s.ex.splice(ei, 1)[0]); closeSheet(); commit(); toast('Ans Ende geschoben'); };
+  $('#bzSkip').onclick = () => { cur.skipped = true; closeSheet(); commit(); };
+}
+function swapSheet(ei) {
+  const cur = D.session.ex[ei], alts = alternatives(cur.id).filter(a => !D.session.ex.some(x => x.id === a));
+  if (!alts.length) { toast('Keine passende Alternative frei.'); return; }
+  sheet(`<h2 class="sh">Übung tauschen</h2><p class="mute" style="margin-top:-6px">Statt ${esc(DATA.ex[cur.id].n)}, gleiche Muskeln:</p>
+    <div class="list">${alts.map(a => `<div role="button" tabindex="0" data-alt="${a}" style="cursor:pointer">${figCanvas(a, 52)}<div style="flex:1"><b>${esc(DATA.ex[a].n)}</b><div class="small mute">${esc(DATA.ex[a].eq)}</div></div></div>`).join('')}</div>
+    ${!D.session.custom ? `<label class="f" for="swapKeep" style="margin-top:10px">Auch künftig im Plan<input id="swapKeep" type="checkbox" class="sw"></label>` : ''}
+    <button class="btn ghost" style="margin-top:6px" data-close>Abbrechen</button>`);
+  $('#sbg').addEventListener('click', e => {
+    const el = e.target.closest('[data-alt]'); if (!el) return;
+    const a = el.dataset.alt, keep = $('#swapKeep')?.checked;
+    if (keep) { const sw = D.train.swaps || (D.train.swaps = {}); const orig = Object.keys(sw).find(k => sw[k] === cur.id) || cur.id; if (orig === a) delete sw[orig]; else sw[orig] = a; planCache = {}; }
+    D.session.ex[ei] = makeSessionEx(a, cur.sets.length);
+    closeSheet(); commit();
+  });
+}
+function finishWorkout() {
+  const s = D.session, sets = [];
+  s.ex.forEach(e => e.sets.forEach((x, i) => { if (x.done) sets.push({ex: e.id, i, w: x.w || 0, r: x.r || 0, rir: x.rir === '' || x.rir == null ? undefined : +x.rir}); }));
+  if (s.deload) { D.train.deloadWeek = weekStart(Date.now()); D.train.deloadDone = weekStart(Date.now()) + 7 * DAY; D.train.deloadUntil = 0; }
+  const min = Math.max(1, Math.round((Date.now() - s.start) / 60000)), vol = sets.reduce((m, x) => m + x.w * x.r, 0);
+  const prev = new Set(D.workouts.filter(w => w.kind === 'kraft').flatMap(w => (w.sets || []).map(x => x.ex)));
+  const records = [...new Set(sets.map(x => x.ex))].filter(id => { if (!prev.has(id)) return false; const h = exHistory(id), best = Math.max(...h.map(x => x.rm), 0), now = Math.max(...sets.filter(x => x.ex === id && x.w > 0).map(x => x.r === 1 ? x.w : x.w * (1 + x.r / 30)), 0); return now > best + .01; });
+  const wk = {id: uid(), d: s.start, kind: 'kraft', title: s.title, planIndex: s.planIndex, min, sets, deload: !!s.deload};
+  D.workouts.push(wk); hcPush([hcWorkout(wk)]);
+  sortBy('workouts');
+  if (!s.custom) D.train.dayIndex = (s.planIndex + 1) % plan().length;
+  D.session = null; Native.cancel(2);
+  commit();
+  sheet(`<div style="text-align:center"><svg class="trophy" viewBox="0 0 120 120" width="130" height="130" aria-hidden="true"><circle cx="60" cy="64" r="54" fill="#d79a00"/><circle cx="60" cy="58" r="54" fill="#f6ad1f"/><path d="M38 34h44v14c0 16-10 26-22 26S38 64 38 48z" fill="#fff"/><path d="M38 40H28c0 12 6 18 14 18M82 40h10c0 12-6 18-14 18" stroke="#fff" stroke-width="5" fill="none"/><rect x="54" y="72" width="12" height="12" fill="#fff"/><rect x="44" y="84" width="32" height="8" rx="3" fill="#fff"/></svg>
+    <h2>Stark gemacht!</h2><p class="mute" style="margin-top:-6px">${esc(s.title)} abgeschlossen</p>
+    <div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0">${[[min, 'Minuten', 'var(--ind)'], [sets.length, 'Sätze', 'var(--teal)'], [fmt(burned(wk), 0), 'kcal verbrannt', 'var(--ora)']].map(x => `<div class="card" style="margin:0;padding:10px"><b style="font-size:20px;color:${x[2]}">${x[0]}</b><div class="small mute">${x[1]}</div></div>`).join('')}</div>
+    ${records.length ? `<div class="card" style="text-align:left">${head('Neue Bestwerte', 'trophy', '#e2a400')}${records.map(id => `<div class="small" style="font-weight:800">${esc(DATA.ex[id].n)}</div>`).join('')}</div>` : ''}
+    <button class="btn" data-close style="--c:var(--teal)">Weiter</button></div>`);
+  confetti();
+}
+function workoutSheet(w) {
+  const by = {};
+  for (const s of w.sets || []) (by[s.ex] = by[s.ex] || []).push(s);
+  sheet(`<h2 class="sh">${esc(w.title || 'Krafttraining')}</h2><p class="mute" style="margin-top:-6px">${fdate(w.d)}, ${ftime(w.d)}, ${fmt(w.min, 0)} min</p>
+    <label class="f" for="f_wkcal">${ic('flame', 'var(--ora)')} Verbrannt<span class="row" style="gap:6px"><input id="f_wkcal" type="text" inputmode="numeric" value="${w.kcal ?? ''}" placeholder="${burned({...w, kcal: undefined})}"><span class="small mute">kcal</span></span></label>
+    <p class="small mute" style="margin-top:-4px">Leer lassen für die Schätzung (${burned({...w, kcal: undefined})} kcal) oder den Wert deiner Uhr eintragen.</p>
+    ${Object.entries(by).map(([id, ss]) => `<div class="card" style="padding:12px"><b>${esc(DATA.ex[id]?.n || id)}</b><div class="small mute">${ss.map(s => `${fmt(s.w)} kg × ${s.r}`).join(', ')}</div></div>`).join('') || '<p class="mute">Keine Sätze gespeichert.</p>'}
+    <button class="btn ghost" style="--c:var(--pro)" id="wkDel">${ic('trash-2')}Training löschen</button><button class="btn" style="margin-top:10px" data-close>Fertig</button>`);
+  $('#f_wkcal').addEventListener('change', () => { const v = num($('#f_wkcal').value); w.kcal = v == null ? undefined : Math.round(v); hcPush([hcWorkout(w)]); save(); render(); });
+  $('#wkDel').onclick = () => confirmSheet('Training löschen?', 'Löschen', () => { D.workouts = D.workouts.filter(x => x !== w); hcDel('workout', w.id); commit(); });
+}
+function progSheet(id) {
+  const h = exHistory(id), e = DATA.ex[id];
+  sheet(`<h2 class="sh">${esc(e.n)}</h2><p class="mute" style="margin-top:-6px">Geschätztes Maximum für 1 Wiederholung</p>
+    ${h.length >= 2 ? `<div style="color:var(--ink)">${lineChart(h.map(x => [x.d, x.rm]), '#ec4c6a', {h: 150, dots: true})}</div><div class="row between small mute" style="margin-top:6px"><span>${fdate(h[0].d)}</span><span>${fdate(h[h.length - 1].d)}</span></div>` : '<p class="small mute">Ab 2 Trainings siehst du hier die Kurve.</p>'}
+    <div class="card" style="margin-top:12px">${h.slice(-8).reverse().map(x => `<div class="row between" style="margin:6px 0"><span>${fdate(x.d)}</span><span class="num"><b>${fmt(x.w)} kg</b> <span class="mute">≈ ${fmt(x.rm)} kg Max</span></span></div>`).join('')}</div>
+    <button class="btn" data-close>Fertig</button>`);
+}
+function runSheet(item, tread) {
+  if (item?.gps) return runDetail(item);
+  tread = item ? !!item.tread : !!tread;
+  formSheet({title: (item ? 'Lauf ändern' : 'Lauf eintragen') + (tread ? ' (Laufband)' : ''), col: 'var(--teal)', fields: [{id: 'd', l: 'Zeitpunkt', type: 'datetime', v: item ? item.d : Date.now()}, {id: 'km', l: 'Distanz', u: 'km', v: item?.km ?? ''}, {id: 'min', l: 'Dauer', u: 'min', v: item?.min ?? D.settings.runMinutes},
+    tread ? {id: 'incline', l: 'Steigung am Laufband', u: '%', v: item?.incline, ph: 'z. B. 2'} : {id: 'gain', l: 'Höhenmeter bergauf', u: 'm', v: item?.gain, ph: 'optional'},
+    {id: 'hr', l: 'Puls im Schnitt', u: 'bpm', v: item?.hr, ph: 'optional'}, {id: 'kcal', l: 'Verbrannt', u: 'kcal', v: item?.kcal, ph: 'leer = Schätzung'}],
+    extra: '<p class="small mute">Die Schätzung nutzt Strecke, Tempo, Steigung bzw. Höhenmeter und dein Gewicht. Ein Wert von deiner Uhr hat Vorrang.</p>',
+    onSave: x => {
+      if (!x.min) { toast('Bitte die Dauer eintragen.'); return false; }
+      const e = {d: x.d, km: x.km || 0, min: x.min, hr: x.hr || undefined, kcal: x.kcal == null ? undefined : Math.round(x.kcal), tread: tread || undefined, incline: tread && x.incline ? x.incline : undefined, gain: !tread && x.gain ? Math.round(x.gain) : undefined};
+      let entry = item;
+      if (item) Object.assign(item, e); else { entry = {id: uid(), kind: 'lauf', ...e}; D.workouts.push(entry); }
+      sortBy('workouts');
+      hcPush([hcWorkout(entry)]);
+    },
+    onDelete: item ? () => { D.workouts = D.workouts.filter(w => w !== item); hcDel('run', item.id); } : null});
+}

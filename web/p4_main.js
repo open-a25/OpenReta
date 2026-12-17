@@ -7,7 +7,7 @@ function render() {
   $('#tabbar').style.display = D.session ? 'none' : '';
   const scr = $('#screen'), top = scr.scrollTop;
   let html;
-  try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : U.tab === 'home' ? updBanner() : '') + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
+  try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : personBar() + (U.tab === 'home' ? updBanner() : '')) + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
   catch (e) { console.error(e); html = `<section class="card"><b>Hier ist etwas schiefgelaufen.</b><p class="small mute">${esc(e.message)}</p></section>`; }
   scr.innerHTML = html;
   scr.scrollTop = top;
@@ -140,7 +140,7 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('input', e => {
   const t = e.target, v = num(t.value);
-  if (t.id === 'cdose' || t.id === 'cvial') { if (t.id === 'cdose') D.calc.dose = v || 0; else D.calc.vial = v || 0; save(); const o = $('#calcOut'); if (o && D.calc.vial > 0 && D.calc.water > 0) { o.innerHTML = calcOut(); icons(); } }
+  if (t.id === 'cdose' || t.id === 'cvial') { if (t.id === 'cdose') D.calc.dose = v || 0; else D.calc.vial = v || 0; save(); const o = $('#calcOut'); if (o && D.calc.vial > 0 && D.calc.water > 0) { o.innerHTML = calcOut(false); icons(); } }
   if (t.dataset.w && D.session) { const [a, b] = t.dataset.w.split('-').map(Number); D.session.ex[a].sets[b].w = v ?? 0; save(); }
   if (t.dataset.rir && D.session) { const [a, b] = t.dataset.rir.split('-').map(Number); D.session.ex[a].sets[b].rir = t.value === '' ? '' : Math.max(0, Math.min(10, Math.round(v ?? 0))); save(); }
   if (t.dataset.r && D.session) { const [a, b] = t.dataset.r.split('-').map(Number); D.session.ex[a].sets[b].r = Math.round(v ?? 0); save(); }
@@ -168,3 +168,10 @@ if (WEB) cloudInit(); else if (!D.profile) startOnboarding();
 syncReminder(); syncExpReminder(); syncPhotoReminder();
 if (HC.on()) setTimeout(() => hcPull(false), 800);
 setTimeout(() => updAuto(false), 2500);
+/* Spritzengröße wählen (Rechner) */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-syr]'); if (!b) return;
+  D.settings.syr = +b.dataset.syr; save(); Native.vibrate(15);
+  const o = $('#calcOut'); if (o && D.calc.vial > 0 && D.calc.water > 0) { o.innerHTML = calcOut(true); icons(); }
+  document.querySelectorAll('[data-syr]').forEach(x => x.setAttribute('aria-pressed', x.dataset.syr === b.dataset.syr));
+});

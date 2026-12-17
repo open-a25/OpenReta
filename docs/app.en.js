@@ -87,7 +87,7 @@ const defaults = () => ({
   profile: null,
   settings: {half: 6, interval: 7, remind: true, remindHour: 9, apiKey: '', model: 'claude-sonnet-5-5', runsPerWeek: 2, runMinutes: 30, health: false, addSport: true},
   goals: {kcal: 2000, p: 140, c: 0, f: 0},
-  inj: [], vials: [], outs: [], weights: [], foods: [], favs: [], workouts: [], photos: [], checks: [], skips: [],
+  inj: [], vials: [], outs: [], weights: [], foods: [], favs: [], workouts: [], photos: [], checks: [], skips: [], people: [],
   train: {mode: 1, pick: ['ruecken', 'bizeps'], cdur: 60, dur: 60, days: 3, level: 0, equip: 0, dayIndex: 0, swaps: {}, warmup: 1, rir: 1, deloadEvery: 8, deloadDone: 0, deloadUntil: 0, deloadWeek: 0},
   calc: {vial: 10, water: 2, dose: 2},
   hc: {last: 0, seen: [], pushed: false},
@@ -101,26 +101,74 @@ function normalize(x) {
     if (x[k] === undefined) continue;
     d[k] = (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && x[k] && typeof x[k] === 'object') ? {...d[k], ...x[k]} : x[k];
   }
-  for (const k of ['inj', 'vials', 'outs', 'weights', 'foods', 'favs', 'workouts', 'photos', 'checks', 'skips']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['inj', 'vials', 'outs', 'weights', 'foods', 'favs', 'workouts', 'photos', 'checks', 'skips', 'people']) if (!Array.isArray(d[k])) d[k] = [];
+  if (d.settings.person && d.settings.person !== 'me' && !d.people.some(x => x.id === d.settings.person)) d.settings.person = 'me';
   for (const i of d.inj) { if (i.site) i.site = siteId(i.site); if (!i.id) i.id = uid(); }
   for (const k of ['inj', 'outs', 'weights', 'foods', 'workouts', 'checks', 'skips']) d[k].sort((a, b) => a.d - b.d);
   return d;
 }
+/* ---------- Mehrere Personen auf einem Gerät ----------
+   D zeigt immer nur die Daten der aktiven Person. Die Einträge der anderen liegen in HIDDEN und haben ein Feld p.
+   Gespeichert wird alles zusammen (fullData). Vials, Favoriten, Rechner und App-Einstellungen sind gemeinsam. */
+const PLISTS = ['inj', 'weights', 'foods', 'workouts', 'photos', 'checks', 'skips'];
+const PMAIN = ['profile', 'goals', 'train'];
+const PSET = ['interval', 'runsPerWeek', 'runMinutes', 'goalKmW', 'goalKmM', 'goalKmY', 'stepBase'];
+const PCOLS = ['#6166f5', '#16a896', '#f8832f', '#ec4c6a', '#9d5cf0', '#3d9cf0'];
+let HIDDEN = {};
+const pid = () => D.settings.person || 'me';
+const multiP = () => (D.people || []).length > 1;
+const personOf = id => (D.people || []).find(x => x.id === id);
+const pName = (id = pid()) => personOf(id)?.name || "Person 1";
+const pColor = (id = pid()) => personOf(id)?.color || PCOLS[0];
+function splitPersons() {
+  HIDDEN = {};
+  const cur = pid();
+  for (const k of PLISTS) { const all = D[k] || []; HIDDEN[k] = all.filter(it => (it.p || 'me') !== cur); D[k] = all.filter(it => (it.p || 'me') === cur); }
+}
+function fullData() {
+  const cur = pid(), out = {...D};
+  for (const k of PLISTS) out[k] = [...(D[k] || []).map(it => { if (cur !== 'me') it.p = cur; return it; }), ...(HIDDEN[k] || [])].sort((a, b) => a.d - b.d);
+  return out;
+}
+const allInj = () => [...(D.inj || []), ...(HIDDEN.inj || [])];
+/* Daten einer anderen Person kurz ansehen (nur lesen), z.B. für Erinnerungen */
+function withPerson(id, fn) {
+  if (id === pid()) return fn();
+  const keepD = D, keepH = HIDDEN, x = personOf(id)?.main || {};
+  const v = {...D, settings: {...D.settings, ...(x.set || {}), person: id}, profile: x.profile || null, goals: x.goals || defaults().goals, train: x.train || defaults().train};
+  for (const k of PLISTS) v[k] = [...(D[k] || []), ...(HIDDEN[k] || [])].filter(it => (it.p || 'me') === id);
+  try { D = v; HIDDEN = {}; return fn(); } finally { D = keepD; HIDDEN = keepH; }
+}
+function setPerson(id) {
+  const cur = pid(); if (id === cur) return;
+  if (D.session) { toast("Finish the current workout first."); return; }
+  const full = fullData(), people = full.people.map(x => ({...x}));
+  const me = people.find(x => x.id === cur), nx = people.find(x => x.id === id); if (!nx) return;
+  if (me) me.main = {profile: D.profile, goals: D.goals, train: D.train, set: Object.fromEntries(PSET.filter(k => D.settings[k] !== undefined).map(k => [k, D.settings[k]]))};
+  const m = nx.main || {}, d0 = defaults();
+  for (const k of PSET) delete full.settings[k];
+  full.settings = {...full.settings, ...(m.set || {}), person: id};
+  full.profile = m.profile || null; full.goals = m.goals || d0.goals; full.train = m.train || d0.train; full.session = null;
+  nx.main = null; full.people = people;
+  D = full; splitPersons();
+  reminderKey = ''; planCache = {}; customCache = {};
+}
 let D;
 try { D = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { D = defaults(); }
+splitPersons();
 let storageWarned = false;
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast("Storage full. Please back up your data and delete old photos."); } }
+  try { localStorage.setItem(KEY, JSON.stringify(fullData())); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast("Storage full. Please back up your data and delete old photos."); } }
   syncReminder(); syncExpReminder(); syncPhotoReminder();
   if (Cloud.ready) { clearTimeout(Cloud.timer); Cloud.timer = setTimeout(cloudFlush, 700); }
 }
 
 /* ---------- Online-Speicher (nur Web-App) ---------- */
 const LISTS = ['inj', 'vials', 'outs', 'weights', 'foods', 'favs', 'workouts', 'photos', 'checks', 'skips'];
-const MAINKEYS = ['v', 'profile', 'settings', 'goals', 'train', 'calc', 'hc', 'session'];
+const MAINKEYS = ['v', 'profile', 'settings', 'goals', 'train', 'calc', 'hc', 'session', 'people'];
 function cloudDocs() {
-  const docs = {main: JSON.stringify(Object.fromEntries(MAINKEYS.map(k => [k, D[k] ?? null])))};
-  for (const k of LISTS) for (const it of D[k] || []) { if (!it.id) it.id = uid(); docs[`${k}/${it.id}`] = JSON.stringify(it); }
+  const F = fullData(), docs = {main: JSON.stringify(Object.fromEntries(MAINKEYS.map(k => [k, F[k] ?? null])))};
+  for (const k of LISTS) for (const it of F[k] || []) { if (!it.id) it.id = uid(); docs[`${k}/${it.id}`] = JSON.stringify(it); }
   return docs;
 }
 const cloudRef = key => key === 'main' ? Cloud.db.doc(Cloud.base) : Cloud.db.doc(Cloud.base).collection(key.split('/')[0]).doc(key.split('/')[1]);
@@ -156,7 +204,7 @@ async function cloudInit() {
     for (const k of LISTS) { const s = await db.doc(Cloud.base).collection(k).get(); cached = cached || s.metadata.fromCache; lists[k] = s.docs.map(d => ({...d.data()})); }
     const hasCloud = main.exists || LISTS.some(k => lists[k].length);
     if (hasCloud) {
-      D = normalize({...(main.exists ? main.data() : {}), ...lists});
+      D = normalize({...(main.exists ? main.data() : {}), ...lists}); splitPersons();
       planCache = {}; customCache = {};
       Cloud.synced = cloudDocs();
     } else if (cached) {
@@ -167,7 +215,7 @@ async function cloudInit() {
     }
     clearTimeout(slow);
     Cloud.ready = true; Cloud.state = 'cloud';
-    try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify(fullData())); } catch (e) {}
     render();
     if (!hasCloud && D.profile) cloudFlush();
     if (!D.profile) startOnboarding();
@@ -191,7 +239,7 @@ const HC = {
   supported: () => IS_APP && typeof AndroidApp.healthStatus === 'function',
   status() { try { return JSON.parse(AndroidApp.healthStatus()); } catch (e) { return {available: false, granted: []}; } },
   call(fn, ...args) { const id = ++hcSeq; return new Promise(res => { hcWait[id] = res; try { AndroidApp[fn](id, ...args); } catch (e) { delete hcWait[id]; res({ok: false, msg: e.message}); } }); },
-  on: () => !!D.settings.health && HC.supported()
+  on: () => !!D.settings.health && HC.supported() && pid() === 'me'
 };
 const MEAL_HC = {'Frühstück': 1, 'Mittagessen': 2, 'Abendessen': 3, 'Snack': 4};
 const hcWeight = w => ({type: 'weight', id: w.id, t: w.d, kg: w.kg, bf: w.bf ?? null});
@@ -287,7 +335,7 @@ function burned(w) {
 /* Schritte aus Health: gezählt wird nur, was über den normalen Alltag hinausgeht (der steckt schon im Tagesziel)
    und nicht schon als Lauf oder Spaziergang eingetragen ist. Gehen kostet netto etwa 0,5 kcal pro kg und km. */
 const isWalk = w => w.kind === 'akt' && /spazier|wander|walk|hik|marche|randon|camin|senderi|ходьб|поход|步行|徒步|المشي/i.test(w.title || '');
-const stepsOf = ts => D.steps?.[dayKey(ts)] ?? null;
+const stepsOf = ts => pid() !== 'me' ? null : D.steps?.[dayKey(ts)] ?? null;
 const stepBase = () => D.settings.stepBase ?? 5000;
 const strideM = () => (D.profile?.height || 175) * (D.profile?.sex === 'w' ? .413 : .415) / 100;
 function stepInfo(ts) {
@@ -374,7 +422,7 @@ const vialFor = k => activeVials().find(v => cmpOf(v) === k) || null;
 const injFrom = (i, v) => i.parts ? i.parts.filter(p => p.vial === v.id).reduce((s, p) => s + p.mg, 0) : i.vial === v.id ? i.mg : 0;
 const UNIT = LANG === 'de' ? 'E' : 'U';
 const injUnits = i => i.parts ? i.parts.map(p => fmt(p.units)).join(' + ') : i.units ? fmt(i.units) : '';
-const vialOwn = v => D.inj.reduce((s, i) => s + injFrom(i, v), 0);
+const vialOwn = v => allInj().reduce((s, i) => s + injFrom(i, v), 0);
 const vialOuts = v => (D.outs || []).filter(o => o.vial === v.id);
 const vialUsed = v => vialOwn(v) + vialOuts(v).reduce((s, o) => s + o.mg, 0) + (v.adj || 0);
 const OUT_KINDS = {share: ["For someone else", 'users', 'var(--teal)'], waste: ["Discarded", 'trash-2', 'var(--ora)'], other: ["Other", 'circle-minus', 'var(--mute)']};
@@ -385,7 +433,7 @@ const expText = n => n === null ? '' : n < 0 ? (n === -1 ? "expired yesterday" :
 function vialWeekly(v) {
   const since = Math.max(Date.now() - 28 * DAY, v.mixed || 0), days = Math.max((Date.now() - since) / DAY, 7);
   const own = D.inj.filter(i => i.d >= since).reduce((s, i) => s + injFrom(i, v), 0);
-  const others = vialOuts(v).filter(o => o.kind === 'share' && o.d >= since).reduce((s, o) => s + o.mg, 0);
+  const others = vialOuts(v).filter(o => o.kind === 'share' && o.d >= since).reduce((s, o) => s + o.mg, 0) + (HIDDEN.inj || []).filter(i => i.d >= since).reduce((s, i) => s + injFrom(i, v), 0);
   return {own: own / days * 7, others: others / days * 7, total: (own + others) / days * 7};
 }
 const vialLeft = v => Math.max(v.total - vialUsed(v), 0);
@@ -394,14 +442,20 @@ const conc = v => v.total / v.water;
 const nextSite = () => { const l = [...D.inj].reverse().find(i => i.d <= Date.now() + DAY && SITE_IDS.includes(i.site)); const i = l ? SITE_IDS.indexOf(l.site) : -1; return SITE_IDS[(i + 1) % SITE_IDS.length]; };
 let reminderKey = '';
 function syncReminder() {
-  const due = nextDue(), on = D.settings.remind && due;
-  const key = on ? `${due}` : 'off';
+  const ids = multiP() ? D.people.map(x => x.id) : [pid()];
+  const plan = ids.map((id, n) => withPerson(id, () => ({id, nid: id === 'me' ? 1 : 40 + n, due: nextDue(), l: lastInj(), pause: !!activePause()})));
+  const on = !!D.settings.remind;
+  const key = on ? plan.map(x => `${x.id}:${x.due}`).join(',') : 'off';
   if (key === reminderKey) return;
   reminderKey = key;
+  for (let n = 0; n < 8; n++) Native.cancel(40 + n);
   if (!on) { Native.cancel(1); return; }
-  const l = lastInj();
-  if (activePause() || !l) Native.schedule(1, due, "Break ends", "Your logged break ends today. Log your next injection when you continue, or extend the break.");
-  else Native.schedule(1, due, "Injection due", `Your next injection is due today. Last ${fmt(l.mg, 2)} mg, ${siteLabel(l.site) || "free site"}.`);
+  for (const x of plan) {
+    if (!x.due) { Native.cancel(x.nid); continue; }
+    const who = multiP() ? `${pName(x.id)}: ` : '';
+    if (x.pause || !x.l) Native.schedule(x.nid, x.due, who + "Break ends", "Your logged break ends today. Log your next injection when you continue, or extend the break.");
+    else Native.schedule(x.nid, x.due, who + "Injection due", `Your next injection is due today. Last ${fmt(x.l.mg, 2)} mg, ${siteLabel(x.l.site) || "free site"}.`);
+  }
 }
 /* Erinnerung an das Haltbarkeitsdatum des aktiven Vials: 2 Tage vorher und am Tag selbst */
 let expKey = '';
@@ -833,7 +887,7 @@ function vialSVG(frac, size, cmp) {
 /* Pen (z. B. 80 Einheiten): Kartusche mit Flüssigkeit und aufsteigenden Blasen, der Stopfen wandert mit dem Verbrauch nach oben */
 function penSVG(frac, size, cmp) {
   frac = Math.min(Math.max(frac || 0, 0), 1);
-  const low = frac < .2, top = 26, bottom = 118, y = bottom - (bottom - top) * frac;
+  const low = frac < .2, top = 26, bottom = 118, y = top + (bottom - top) * frac;
   const uid2 = 'p' + size + '_' + Math.round(frac * 1000) + (cmp || '');
   const bubbles = frac > .08 ? [[44, 0, 2.6, 2.4], [52, .8, 2, 2.9], [58, 1.6, 2.8, 2.2], [48, 2.3, 1.8, 3.1], [55, 3, 2.3, 2.6]].map(([x, delay, r, dur]) => `<circle class="bub" cx="${x}" cy="${y - 4}" r="${r}" fill="#fff" style="--h:${-(y - top - 8)}px;--dx:${x % 2 ? 2 : -2}px;animation-delay:${delay}s;animation-duration:${dur}s"/>`).join('') : '';
   return `<svg class="vial pen" viewBox="0 0 100 200" style="width:${size}px;height:${size * 2}px;flex:none" role="img" aria-label="Pen zu ${Math.round(frac * 100)} Prozent gefüllt">
@@ -855,8 +909,12 @@ function penSVG(frac, size, cmp) {
     <rect x="38" y="134" width="24" height="16" rx="4" fill="#fff" fill-opacity=".92"/>
     <text x="50" y="146" text-anchor="middle" font-size="11" font-weight="900" fill="#3a3d58" font-family="Nunito,system-ui">${Math.round(frac * 100)}%</text>
     <rect x="33" y="160" width="34" height="4" rx="2" fill="#fff" fill-opacity=".25"/>
-    <rect x="31" y="174" width="38" height="22" rx="6" fill="url(#knob${uid2})"/>
-    ${[37, 43, 49, 55, 61].map(x => `<rect x="${x}" y="177" width="2.5" height="16" rx="1" fill="#000" fill-opacity=".18"/>`).join('')}
+    <g class="${size >= 40 ? 'penknob' : ''}">
+      <rect x="31" y="174" width="38" height="22" rx="6" fill="url(#knob${uid2})"/>
+      <clipPath id="kc${uid2}"><rect x="33" y="176" width="34" height="18" rx="4"/></clipPath>
+      <g clip-path="url(#kc${uid2})"><g class="penridge">${[19, 25, 31, 37, 43, 49, 55, 61, 67, 73, 79].map(x => `<rect x="${x}" y="177" width="2.5" height="16" rx="1" fill="#000" fill-opacity=".18"/>`).join('')}</g></g>
+      ${size >= 40 ? `<g class="pclick" stroke="var(--vio)" stroke-width="2.2" stroke-linecap="round"><path d="M24 179 l-5 -3 M23 185 h-6 M24 191 l-5 3"/><path d="M76 179 l5 -3 M77 185 h6 M76 191 l5 3"/></g>` : ''}
+    </g>
   </svg>`;
 }
 const isPen = v => v && v.type === 'pen';
@@ -1063,6 +1121,7 @@ function inj() {
   if (v) {
     const left = vialLeft(v), frac = left / v.total, dose = li ? li.mg : D.calc.dose, k = conc(v), mixedDays = Math.max(0, Math.round((dayStart(now) - dayStart(v.mixed)) / DAY));
     const ed = expDays(v), own = vialOwn(v), outs = vialOuts(v), shared = outs.filter(o => o.kind === 'share').reduce((s, o) => s + o.mg, 0), wasted = outs.filter(o => o.kind !== 'share').reduce((s, o) => s + o.mg, 0), wk = vialWeekly(v);
+    const byP = multiP() ? D.people.map(x => [x.name, allInj().filter(i => (i.p || 'me') === x.id).reduce((s, i) => s + injFrom(i, v), 0), x.color]) : [["You", own, 'var(--ind)']];
     const expCol = ed === null ? 'var(--mute)' : ed < 0 ? 'var(--pro)' : ed <= 3 ? 'var(--ora)' : 'var(--teal)';
     vialCard = `<section class="card">
     ${head(isPen(v) ? "Active pen" : "Active vial", isPen(v) ? 'syringe' : 'test-tubes', 'var(--vio)', `<button class="chip preset" style="--c:var(--vio)" id="vialList">${ic('history')}History</button>`)}
@@ -1077,9 +1136,9 @@ function inj() {
         <div class="chips">${dose && left + 1e-6 < dose ? chip(`No longer enough for ${fmt(dose, 2)} mg`, 'triangle-alert', 'var(--ora)') : dose && !wk.others ? chip(`Enough for ${Math.floor(left / dose + 1e-6)} × ${fmt(dose, 2)} mg`, 'syringe', 'var(--ind)') : ''}${wk.others && wk.total > 0 ? chip(`Together about ${fmt(left / wk.total, 1)} weeks`, 'users', 'var(--teal)') : ''}${v.exp ? chip(`${expText(ed)}`, ed !== null && ed <= 3 ? 'triangle-alert' : 'calendar-clock', expCol) : ''}</div>
       </div>
     </div>
-    ${shared || wasted ? `<div style="margin-top:12px">
-      <div class="row" style="gap:2px;height:10px;border-radius:9px;overflow:hidden;background:var(--soft)">${[[own, 'var(--ind)'], [shared, 'var(--teal)'], [wasted, 'var(--ora)'], [left, 'color-mix(in srgb,var(--vio) 30%,transparent)']].map(x => `<span style="height:100%;width:${x[0] / v.total * 100}%;background:${x[1]}"></span>`).join('')}</div>
-      <div class="row small" style="gap:12px;flex-wrap:wrap;margin-top:6px">${[["You", own, 'var(--ind)'], ["Others", shared, 'var(--teal)'], ["Discarded/other", wasted, 'var(--ora)'], ["Left", left, 'var(--vio)']].filter(x => x[1] > 0 || x[0] === "Left").map(x => `<span class="row" style="gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:${x[2]}"></span><b>${x[0]}</b> <span class="mute">${fmt(x[1], 2)} mg</span></span>`).join('')}</div>
+    ${shared || wasted || multiP() ? `<div style="margin-top:12px">
+      <div class="row" style="gap:2px;height:10px;border-radius:9px;overflow:hidden;background:var(--soft)">${[...byP.map(x => [x[1], x[2]]), [shared, 'var(--teal)'], [wasted, 'var(--ora)'], [left, 'color-mix(in srgb,var(--vio) 30%,transparent)']].map(x => `<span style="height:100%;width:${x[0] / v.total * 100}%;background:${x[1]}"></span>`).join('')}</div>
+      <div class="row small" style="gap:12px;flex-wrap:wrap;margin-top:6px">${[...byP, ["Others", shared, 'var(--teal)'], ["Discarded/other", wasted, 'var(--ora)'], ["Left", left, 'var(--vio)']].filter(x => x[1] > 0 || x[0] === "Left").map(x => `<span class="row" style="gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:${x[2]}"></span><b>${esc(x[0])}</b> <span class="mute">${fmt(x[1], 2)} mg</span></span>`).join('')}</div>
     </div>` : ''}
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px"><button class="btn ghost" style="--c:var(--teal);padding:12px 6px;font-size:14px" id="vialOut">${ic('share-2')}Withdrawal</button><button class="btn ghost" style="--c:var(--vio);padding:12px 6px;font-size:14px" id="vialFix">${ic('pencil')}Edit</button><button class="btn ghost" style="--c:var(--vio);padding:12px 6px;font-size:14px" id="newVial">${ic('flask-conical')}New</button></div>
     <p class="small mute" style="margin:8px 0 0">Withdrawal: dose for someone else, discarded or other. Deducted from the ${contName(v)} but doesn't count as your injection.</p>
@@ -1111,12 +1170,34 @@ function pauseBanner() {
   return `<div class="gbox" style="--c:var(--mute);margin-top:12px">${ic('circle-pause')}<span><b>${esc(pauseText(p))}</b> ${fmtN("Since {n}", fdate(p.d))}${p.reason ? `, ${esc(skipReason(p.reason))}` : ''}. The app won't remind you about injections while the break is running.<br><button class="chip preset" style="--c:var(--ind);margin-top:8px" id="endPause">${ic('play')}End break</button></span></div>`;
 }
 const skipItem = i => `<div class="item" data-skipedit="${i.id}" role="button" tabindex="0">${tile('circle-pause', 'var(--mute)')}<div style="flex:1"><b>${fdate(i.d)}</b><div class="small mute">${i.kind === 'pause' ? esc(pauseText(i)) : "Dose skipped on purpose"}${i.reason ? `, ${esc(skipReason(i.reason))}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num mute">0 mg</b></div>`;
-function calcOut() {
-  const c = D.calc, cc = c.vial / c.water, units = c.dose / cc * 100;
+/* Spritzengröße: alle U-100, nur Fassungsvermögen und Skala sind anders */
+const SYRS = [30, 50, 100];
+const syrCap = () => SYRS.includes(D.settings.syr) ? D.settings.syr : 100;
+const syrStep = cap => cap === 100 ? 2 : 1;
+/* Wie oft aufziehen, wenn die Dosis nicht in eine Spritze passt */
+const syrDraws = (units, cap = syrCap()) => { const out = []; let r = Math.round(units * 10) / 10; while (r > cap + .05 && out.length < 9) { out.push(cap); r = Math.round((r - cap) * 10) / 10; } out.push(r); return out; };
+const syrNote = (units, cap = syrCap()) => units > cap + .05 ? fmtN("Doesn't fit in a {n} U syringe", cap) + `: ${fmtN("draw up {n}×", syrDraws(units, cap).length)}, ${syrDraws(units, cap).map(x => fmt(x)).join(' + ')} ${UNIT}.` : '';
+function syrScale(units, cap = syrCap(), anim = true) {
+  const L = 40, W = 250, u = Math.max(0, Math.min(units || 0, cap)), w = u / cap * W, step = syrStep(cap), major = cap === 100 ? 10 : 5, lab = cap === 50 ? 10 : major;
+  let ticks = '';
+  for (let t = 0; t <= cap + 1e-9; t += step) { const x = L + t / cap * W, big = t % major === 0; ticks += `<line x1="${x.toFixed(1)}" y1="22" x2="${x.toFixed(1)}" y2="${big ? 36 : 29}" stroke="currentColor" stroke-opacity="${big ? .55 : .3}" stroke-width="${big ? 1.6 : 1}"/>`; if (t % lab === 0) ticks += `<text x="${x.toFixed(1)}" y="60" text-anchor="middle" font-size="10" font-weight="800" fill="currentColor" fill-opacity=".55">${t}</text>`; }
+  return `<svg class="syr${anim ? ' grow' : ''}" viewBox="0 0 330 66" role="img" aria-label="${esc(fmtN("{n} U syringe", cap))}: ${fmt(u)} ${UNIT}">
+    <rect x="4" y="27" width="${L - 4}" height="5" rx="2" fill="currentColor" fill-opacity=".35"/>
+    <rect x="${L}" y="18" width="${W}" height="24" rx="5" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-opacity=".35" stroke-width="2"/>
+    <rect class="syrfill" x="${L}" y="20" width="${w.toFixed(1)}" height="20" rx="3" fill="var(--vio)" fill-opacity=".55"/>
+    ${ticks}
+    <g class="syrplunger" style="--dx:${w.toFixed(1)}px"><rect x="${L + 1}" y="19" width="6" height="22" rx="2" fill="var(--vio)"/><rect x="${L + 7}" y="27" width="${W + 18}" height="6" rx="2" fill="currentColor" fill-opacity=".25"/><rect x="${L + W + 25}" y="16" width="5" height="28" rx="2" fill="currentColor" fill-opacity=".35"/></g>
+  </svg>`;
+}
+const syrPick = () => `<div class="syrpick" role="group" aria-label="Syringe size">${SYRS.map(n => `<button type="button" data-syr="${n}" aria-pressed="${syrCap() === n}">${n} ${UNIT}<small>${fmt(n / 100, 1)} ml</small></button>`).join('')}</div>`;
+function calcOut(anim = true) {
+  const c = D.calc, cc = c.vial / c.water, units = c.dose / cc * 100, cap = syrCap(), step = syrStep(cap), note = syrNote(units, cap);
+  const off = !note && units > 0 && Math.abs(units / step - Math.round(units / step)) > .05;
   return `<div class="big" style="margin:6px 0">${fmt(units)}<small>units</small></div>
-    <div class="mute small">= ${fmt(c.dose / cc, 3)} ml on a U-100 syringe, concentration ${fmt(cc, 2)} mg/ml</div>
-    <div style="margin-top:12px">${bar(units / 100, 'var(--vio)')}<div class="row between small mute" style="margin-top:4px"><span>0</span><span>50</span><span>100 E</span></div></div>
-    ${units > 100 ? `<p>${chip("More than 100 units don't fit in a 1 ml syringe", 'triangle-alert', 'var(--ora)')}</p>` : ''}`;
+    <div class="mute small">= ${fmt(c.dose / cc, 3)} ml (U-100), concentration ${fmt(cc, 2)} mg/ml</div>
+    <div class="syrbox">${syrScale(units, cap, anim)}</div>
+    ${syrPick()}
+    ${note ? `<div class="gbox" style="--c:var(--ora);margin-top:10px">${ic('triangle-alert')}<span>${esc(note)}</span></div>` : off ? `<p class="small mute" style="margin:8px 0 0">${ic('ruler')} ${fmtN("Marks every {n} U", step)}: ${fmtN("{n} U is between", fmt(units))} ${Math.floor(units / step) * step} ${fmtN("and {n}", Math.ceil(units / step) * step)}.</p>` : ''}`;
 }
 
 const leanLine = () => {
@@ -1442,6 +1523,8 @@ function settingsSheet() {
     <button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="exportP" ${(D.photos || []).length ? '' : 'disabled'}>${ic('images')}Back up with photos</button>
     <button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="exportC">${ic('table')}Export spreadsheet (CSV)</button>
     <button class="btn ghost" style="--c:var(--pro);margin-bottom:10px" id="wipe">${ic('trash-2')}Delete all data</button>
+    <div class="section-title">People</div>
+    <button class="btn ghost" style="--c:var(--ind);margin-bottom:10px" id="openPeople">${ic('users')}${multiP() ? fmtN("People ({n})", D.people.length) : "Add another person"}</button>
     <button class="btn ghost" style="--c:var(--mute);margin-bottom:18px" id="openAbout">${ic('info')}About OpenReta, privacy, licences</button>
     <p class="small mute">Data is stored only in the app. It's gone if you uninstall, so back up now and then (e.g. to ${IOS ? 'iCloud Drive' : 'Google Drive'}).</p>`,
   onSave: v => {
@@ -1459,17 +1542,17 @@ function settingsSheet() {
     if (b.id === 'hcSync') { b.disabled = true; const r = await hcSyncAll(); toast(r.ok ? `To ${HCN} transferred (${r.msg} entries)` : `${HCN}: ` + r.msg); await hcPull(true); b.disabled = false; }
     if (b.id === 'hcOff') { D.settings.health = false; save(); $('#hcBox').innerHTML = hcBoxHtml(); icons(); }
   });
-  $('#exportJ').onclick = async () => { const ok = await Native.save(`OpenReta-backup-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...D, session: null}, null, 1)); toast(ok ? "Backup saved" : "Not saved"); };
+  $('#exportJ').onclick = async () => { const ok = await Native.save(`OpenReta-backup-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...fullData(), session: null}, null, 1)); toast(ok ? "Backup saved" : "Not saved"); };
   $('#importJ').onclick = importData;
   $('#exportC').onclick = exportCsv;
   $('#exportP').onclick = async () => {
     toast("Collecting photos …");
     const photosData = {};
-    for (const p of D.photos || []) { let u = await Photos.get(p.id).catch(() => null); if (u && !u.startsWith('data:')) u = await fetch(u).then(r => r.blob()).then(blobToDataUrl).catch(() => null); if (u) photosData[p.id] = u; }
-    const ok = await Native.save(`OpenReta-backup-with-photos-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...D, session: null, photosData}));
+    for (const p of fullData().photos || []) { let u = await Photos.get(p.id).catch(() => null); if (u && !u.startsWith('data:')) u = await fetch(u).then(r => r.blob()).then(blobToDataUrl).catch(() => null); if (u) photosData[p.id] = u; }
+    const ok = await Native.save(`OpenReta-backup-with-photos-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...fullData(), session: null, photosData}));
     toast(ok ? "Backup with photos saved" : "Not saved");
   };
-  $('#wipe').onclick = () => confirmSheet("Delete all data? This cannot be undone.", "Delete everything", () => { for (const p of D.photos || []) Photos.del(p.id); Native.cancel(1); Native.cancel(2); D = defaults(); reminderKey = ''; commit(); onboarding(); });
+  $('#wipe').onclick = () => confirmSheet("Delete all data? This cannot be undone.", "Delete everything", () => { for (const p of fullData().photos || []) Photos.del(p.id); Native.cancel(1); Native.cancel(2); for (let n = 0; n < 8; n++) Native.cancel(40 + n); D = defaults(); splitPersons(); reminderKey = ''; commit(); onboarding(); });
   const og = $('#openGuide'); if (og) og.onclick = () => guideSheet();
   const oa = $('#openApi'); if (oa) oa.onclick = () => apiSheet();
   const ot = $('#openTour'); if (ot) ot.onclick = () => tourSheet(0);
@@ -1484,7 +1567,7 @@ async function importData() {
   if (!x || typeof x !== 'object' || !('inj' in x || 'weights' in x || 'foods' in x)) { toast("This is not a backup of this app."); return; }
   confirmSheet(`Load backup? The current data will be replaced (${(x.inj || []).length} injections, ${(x.weights || []).length} measurements, ${(x.foods || []).length} meals${x.photosData ? `, ${Object.keys(x.photosData).length} Photos` : ''}).`, "Load", async () => {
     const pd = x.photosData; delete x.photosData;
-    D = normalize(x); D.session = null; reminderKey = ''; planCache = {}; customCache = {};
+    D = normalize(x); splitPersons(); D.session = null; reminderKey = ''; planCache = {}; customCache = {};
     if (pd) { for (const [id, url] of Object.entries(pd)) { try { const extra = await Photos.save(id, url); const meta = (D.photos || []).find(p => p.id === id); if (meta) { delete meta.asset; Object.assign(meta, extra || {}); } photoCache[id] = Promise.resolve(url); } catch (e) {} } }
     D.photos = (D.photos || []).filter(p => !pd || pd[p.id] || true);
     commit(); toast("Backup loaded");
@@ -1530,7 +1613,7 @@ function injSheet(item, draft) {
   const oldRest = () => item || !vialOf ? null : D.vials.filter(o => o !== vialOf && !o.active && cmpOf(o) === cmp && vialLeft(o) > .005 && (o.finished || 0) > Date.now() - 60 * DAY && (o.mixed || 0) <= (vialOf.mixed || 0)).sort((x, y) => (y.finished || 0) - (x.finished || 0))[0] || null;
   const curMg = () => num($('#f_mg').value) || 0;
   const draftNow = () => ({d: readField(fields[0]) || Date.now(), mg: curMg(), site: $('#sites').dataset.sel || '', note: $('#f_note').value.trim(), cmp});
-  formSheet({title: item ? "Edit injection" : "Log injection", fields, top: `${cmpChips(cmp, 'icmp')}<div id="splitBox"></div><p class="small mute" id="unitsHint" style="margin-top:-6px"></p>`,
+  formSheet({title: item ? "Edit injection" : "Log injection", fields, top: `${multiP() ? `<div class="pfor">${pAvatar(pid(), 24)}<span>${fmtN("For {n}", `<b>${esc(pName())}</b>`)}</span></div>` : ''}${cmpChips(cmp, 'icmp')}<div id="splitBox"></div><p class="small mute" id="unitsHint" style="margin-top:-6px"></p>`,
     onSave: x => {
       if (!x.mg || x.mg <= 0) { toast("Please enter a dose."); return false; }
       const site = $('#sites').dataset.sel || '';
@@ -1565,7 +1648,7 @@ function injSheet(item, draft) {
       key = 'split';
       html = card(key, 'var(--teal)', 'split', `<div class="row" style="gap:10px;margin-bottom:8px">{ICON}<div style="flex:1"><b>Split across two vials</b><div class="small mute">${fmtN("One injection of {n} mg", fmt(mg, 2))}</div></div><button type="button" class="iconbtn" id="splitOff" aria-label="Don't split" style="width:36px;height:36px">${ic('x')}</button></div>
         ${row(split.from, a, `1. ${fmtN("Old {n}", contName(split.from))}`, 60)}<div class="sarrow">${ic('arrow-down')}</div>${row(split.to, b, `2. ${fmtN("New {n}", contName(split.to))}`, 160)}
-        <p class="small mute" style="margin:8px 2px 0">Units are worked out separately, because the mix can differ between the two vials.</p>`);
+        <p class="small mute" style="margin:8px 2px 0">Units are worked out separately, because the mix can differ between the two vials.</p>${[[split.from, a], [split.to, b]].map(([v, m]) => syrNote(m / conc(v) * 100)).filter(Boolean).map(t => `<p class="small" style="margin:6px 2px 0;color:var(--ora);font-weight:800">${esc(t)}</p>`).join('')}`);
       h.textContent = '';
     } else if (vialOf && !noA && avail(vialOf) > .005 && mg - avail(vialOf) > .005) {
       key = 'A';
@@ -1580,7 +1663,7 @@ function injSheet(item, draft) {
           <div class="sbtns"><button type="button" class="btn" style="--c:var(--teal)" id="splitB" data-v="${o.id}">${ic('split')}Rest first</button><button type="button" class="btn ghost" style="--c:var(--mute)" id="emptyB" data-v="${o.id}">It's empty</button></div>`);
       }
       if (!vialOf) h.textContent = fmtN("No active {n} vial. Add one and the app deducts every dose and shows the units.", CMPS[cmp].s);
-      else h.textContent = `${fmt(mg / conc(vialOf) * 100)} units on the U-100 syringe (${fmt(mg / conc(vialOf), 3)} ml). Left in the vial afterwards ${fmt(Math.max(avail(vialOf) - mg, 0), 2)} mg.`;
+      else h.textContent = `${fmt(mg / conc(vialOf) * 100)} units on the U-100 syringe (${fmt(mg / conc(vialOf), 3)} ml). Left in the vial afterwards ${fmt(Math.max(avail(vialOf) - mg, 0), 2)} mg.${syrNote(mg / conc(vialOf) * 100) ? ' ' + syrNote(mg / conc(vialOf) * 100) : ''}`;
     }
     if (key !== shown || key === 'split') { box.innerHTML = html; icons(); }
     shown = key;
@@ -3343,7 +3426,7 @@ const GUIDE = [
     ${gBox("The app deliberately gives no mg values. But it helps you see your reaction: dose history, compound curve, weight-loss pace and check-in show how you're doing after an increase.", 'var(--teal)', 'chart-line')}`],
   ['layers', 'var(--teal)', "Reta, Tirz and Sema", "Differences, switching and combining", () => `
     <div class="cmpinfo">${[['sema', "Semaglutide", "e.g. Ozempic, Wegovy", "Acts via GLP-1. Approved and prescription-only. Half-life about 7 days, once a week."], ['tirz', "Tirzepatide", "e.g. Mounjaro", "Acts via GLP-1 and GIP. Approved and prescription-only. Half-life about 5 days, once a week."], ['reta', 'Retatrutide', "no brand name yet", "Acts via GLP-1, GIP and glucagon. Not yet approved, only in studies. Half-life about 6 days, once a week."]].map(x => `<div class="cmpcard" style="--c:${CMPS[x[0]].c}"><div class="row" style="gap:8px">${vialSVG(.65, 14, x[0])}<div><b>${x[1]}</b><div class="small mute">${x[2]}</div></div></div><p class="small" style="margin:6px 0 0">${x[3]}</p></div>`).join('')}</div>
-    <div class="section-title" style="margin-top:12px">Switching</div>
+    <div class="section-title" style="margin-top:12px">Switch</div>
     ${gList(["Switching is the most common case, e.g. from Sema or Tirz to Reta. Usually the new compound replaces the old one on the next due day, instead of taking both.", "Reta is stronger. So when switching, start low again and increase slowly, don't just take “the same dose”.", "In the app, add a vial with the new compound. The curve then shows how the old compound wears off."], 'repeat', 'var(--teal)')}
     <div class="section-title" style="margin-top:12px">Combining</div>
     ${gBox("Some people take two compounds at the same time. There are <b>no studies</b>on this. All three act via GLP-1, effects and side effects add up: more nausea and vomiting, dehydration, higher risk for the pancreas and gallbladder, faster muscle loss.", 'var(--ora)', 'triangle-alert')}
@@ -3707,9 +3790,85 @@ function checkCard() {
   return `<section class="card" data-cicard="1" role="button" tabindex="0">${head("Wellbeing", 'heart-handshake', 'var(--pro)', c ? `<span class="small mute">done today</span>` : '')}
     ${c ? `<div class="row" style="gap:10px;margin-bottom:8px"><span style="color:${MOODS[c.mood - 1][1]}" class="moodbig">${ic(MOODS[c.mood - 1][0])}</span><div style="flex:1"><b>${MOODS[c.mood - 1][2]}</b><div class="small mute">${symCount(c) ? Object.entries(c.sym).map(([k, v]) => SYMS.find(s => s[0] === k)?.[1] + (v === 2 ? " (severe)" : '')).join(', ') : "No symptoms"}</div></div></div>`
       : `<button class="btn" style="--c:var(--pro);margin-bottom:10px" id="ciOpen">${ic('heart-handshake')}Do check-in</button>`}
-    ${strip}</section>`;
+    ${strip}${(() => { const t = patternsCard(false); return t ? `<div class="patteaser">${t}</div>` : ''; })()}</section>`;
 }
 
+
+/* ---------- Deine Muster: Auswertung der eigenen Check-ins (keine Bewertung, nur Häufigkeiten) ---------- */
+const symLoad = c => Object.values(c.sym || {}).reduce((a, v) => a + (v || 0), 0);
+const dayWord = n => n === 0 ? "on injection day" : fmtN("on day {n}", n);
+const dayRange = (a, b) => a === b ? dayWord(a) : a === 0 ? fmtN("from injection day to day {n}", b) : fmtN("on day {n} to", a) + ' ' + b;
+function ciPatterns() {
+  const checks = D.checks || [], inj = D.inj || [];
+  const need = Math.max(0, 7 - checks.length);
+  if (need || inj.length < 1) return {need: need || 1};
+  const offOf = c => { const li = [...inj].reverse().find(i => dayStart(i.d) <= dayStart(c.d)); if (!li) return -1; const o = Math.round((dayStart(c.d) - dayStart(li.d)) / DAY); return o >= 0 && o <= 6 ? o : -1; };
+  const rows = checks.map(c => ({c, o: offOf(c)})).filter(r => r.o >= 0);
+  const out = {sym: [], incs: [], trend: null, hunger: null};
+  for (const [k, l] of SYMS) {
+    const by = Array.from({length: 7}, () => ({n: 0, y: 0}));
+    for (const r of rows) { by[r.o].n++; if (r.c.sym?.[k]) by[r.o].y++; }
+    const total = by.reduce((a, x) => a + x.y, 0); if (total < 3) continue;
+    const rate = by.map(x => x.n ? x.y / x.n : 0), mx = Math.max(...rate), i0 = rate.indexOf(mx);
+    let a = i0, b = i0;
+    while (a > 0 && by[a - 1].n && rate[a - 1] >= .6 * mx) a--;
+    while (b < 6 && by[b + 1].n && rate[b + 1] >= .6 * mx) b++;
+    const inWin = by.slice(a, b + 1).reduce((s, x) => s + x.y, 0);
+    if (inWin / total < .5) continue;
+    out.sym.push({k, l, rate, a, b, inWin, total});
+  }
+  out.sym.sort((x, y) => y.total - x.total); out.sym = out.sym.slice(0, 3);
+  /* Dosiserhöhungen: Beschwerden in der Woche davor und danach */
+  const byCmp = {};
+  for (const i of inj) (byCmp[cmpOf(i)] = byCmp[cmpOf(i)] || []).push(i);
+  for (const list of Object.values(byCmp)) for (let j = 1; j < list.length; j++) {
+    const prev = list[j - 1], cur = list[j];
+    if (cur.mg <= prev.mg + 1e-6) continue;
+    const s0 = dayStart(cur.d), next = list.slice(j + 1).find(x => x.mg > cur.mg + 1e-6);
+    const before = checks.filter(c => c.d >= Math.max(dayStart(prev.d), s0 - 7 * DAY) && c.d < s0);
+    const after = checks.filter(c => c.d >= s0 && c.d < Math.min(s0 + 7 * DAY, next ? dayStart(next.d) : Infinity));
+    if (before.length < 2 || after.length < 2) continue;
+    const avg = a => a.reduce((s, c) => s + symLoad(c), 0) / a.length, b0 = avg(before), a0 = avg(after);
+    /* Vergleich Tag für Tag mit derselben Stelle im Zyklus davor, weil Beschwerden oft jede Woche am selben Tag kommen */
+    const at = (arr, t) => { const c = arr.find(x => dayStart(x.d) === t); return c ? symLoad(c) : null; };
+    const pairs = Array.from({length: 7}, (_, k) => [at(after, s0 + k * DAY), at(checks, s0 - 7 * DAY + k * DAY) ?? b0]);
+    const ok = k => pairs.slice(k).every(([x, y]) => x == null || x <= y + .5);
+    let back = -1; if (a0 > b0 + .3) for (let k = 1; k < 7; k++) if (pairs[k][0] != null && ok(k)) { back = k; break; }
+    out.incs.push({d: cur.d, from: prev.mg, to: cur.mg, cmp: cmpOf(cur), b0, a0, back, n: after.length});
+  }
+  out.incs = out.incs.slice(-3).reverse();
+  /* Verlauf: erste zwei Wochen gegen die letzten zwei Wochen */
+  if (checks.length >= 10 && checks[checks.length - 1].d - checks[0].d >= 28 * DAY) {
+    const first = checks.filter(c => c.d < checks[0].d + 14 * DAY), last = checks.filter(c => c.d > checks[checks.length - 1].d - 14 * DAY);
+    if (first.length >= 4 && last.length >= 4) { const f = first.reduce((s, c) => s + symLoad(c), 0) / first.length, l = last.reduce((s, c) => s + symLoad(c), 0) / last.length; if (Math.abs(f - l) >= .3) out.trend = {f, l}; }
+  }
+  /* Hunger nach Tag seit der Spritze */
+  const hb = Array.from({length: 7}, () => ({n: 0, s: 0}));
+  for (const r of rows) if (r.c.hunger) { hb[r.o].n++; hb[r.o].s += r.c.hunger; }
+  const hv = hb.map(x => x.n >= 2 ? x.s / x.n : null), hd = hv.map((v, i) => [v, i]).filter(x => x[0] != null);
+  const win = (i, test) => { let a = i, b = i; while (a > 0 && hv[a - 1] != null && test(hv[a - 1])) a--; while (b < 6 && hv[b + 1] != null && test(hv[b + 1])) b++; return [a, b]; };
+  if (hd.length >= 4) { const lo = hd.reduce((m, x) => x[0] < m[0] ? x : m), hi = hd.reduce((m, x) => x[0] > m[0] ? x : m); if (hi[0] - lo[0] >= .8) out.hunger = {lo: win(lo[1], v => v <= lo[0] + .3), hi: win(hi[1], v => v >= hi[0] - .3), hv}; }
+  out.any = out.sym.length || out.incs.length || out.trend || out.hunger;
+  return out;
+}
+const patStrip = (vals, col) => { const mx = Math.max(...vals.map(v => v || 0), .001); return `<div class="patstrip">${vals.map((v, i) => `<div style="animation-delay:${i * 45}ms"><i style="--c:${col};opacity:${v == null ? .12 : .18 + .82 * (v / mx)}"></i><b>${i === 0 ? ic('syringe') : i}</b></div>`).join('')}</div>`; };
+function patternsCard(full = true) {
+  const p = ciPatterns();
+  if (p.need) return full ? `<div class="card patcard" style="padding:12px">${head("Your patterns", 'sparkles', 'var(--vio)')}<p class="small mute" style="margin:0">${fmtN("{n} more check-ins, then the app shows here on which days after the injection and after dose increases you had symptoms.", p.need)}</p></div>` : '';
+  if (!p.any) return full ? `<div class="card patcard" style="padding:12px">${head("Your patterns", 'sparkles', 'var(--vio)')}<p class="small mute" style="margin:0">No clear pattern yet. The more check-ins, the more accurate.</p></div>` : '';
+  const rows = [];
+  for (const x of p.sym) rows.push(`<div class="patrow">${tile('activity', 'var(--pro)')}<div style="flex:1;min-width:0"><b>${esc(x.l)}</b><div class="small mute">${fmtN("Mostly {n} after the injection", dayRange(x.a, x.b))} ${fmtN("({n} of {m} times)", x.inWin).replace('{m}', x.total)}</div>${patStrip(x.rate, 'var(--pro)')}</div></div>`);
+  for (const x of p.incs) {
+    const mx = Math.max(x.a0, x.b0, .5), up = x.a0 > x.b0 + .3;
+    rows.push(`<div class="patrow">${tile('trending-up', 'var(--ora)')}<div style="flex:1;min-width:0"><b>${fmtN("Increase to {n} mg", fmt(x.to, 2))}</b> <span class="small mute">${fdate(x.d)}</span>
+      <div class="small mute">${up ? fmtN("More symptoms afterwards: avg {n} per day", fmt(x.a0, 1)) + ' ' + fmtN("instead of {n}", fmt(x.b0, 1)) + '. ' + (x.back > 0 ? fmtN("Back to before after {n} days.", x.back) : "Not back to before within the following week.") : "No more symptoms afterwards than before."}</div>
+      <div class="patbars"><div><span>Before</span><i style="--w:${x.b0 / mx * 100}%;--c:var(--mute)"></i><b class="num">${fmt(x.b0, 1)}</b></div><div><span>After</span><i style="--w:${x.a0 / mx * 100}%;--c:var(--ora)"></i><b class="num">${fmt(x.a0, 1)}</b></div></div></div></div>`);
+  }
+  if (p.trend) rows.push(`<div class="patrow">${tile(p.trend.l < p.trend.f ? 'trending-down' : 'trending-up', 'var(--teal)')}<div style="flex:1"><b>${p.trend.l < p.trend.f ? "Fewer symptoms than at the start" : "More symptoms than at the start"}</b><div class="small mute">${fmtN("First two weeks avg {n} per day", fmt(p.trend.f, 1))}, ${fmtN("last two weeks avg {n}", fmt(p.trend.l, 1))}.</div></div></div>`);
+  if (p.hunger) rows.push(`<div class="patrow">${tile('utensils', 'var(--carb)')}<div style="flex:1;min-width:0"><b>Hunger</b><div class="small mute">${fmtN("Lowest {n}", dayRange(...p.hunger.lo))}, ${fmtN("highest {n}", dayRange(...p.hunger.hi))}.</div>${patStrip(p.hunger.hv, 'var(--carb)')}</div></div>`);
+  if (!full) return rows.slice(0, 1).join('');
+  return `<div class="card patcard" style="padding:12px">${head("Your patterns", 'sparkles', 'var(--vio)')}${rows.join('')}<p class="small mute" style="margin:10px 0 0">${ic('info')} Only your own entries are counted, no medical assessment. Have strong or lasting symptoms checked by a doctor.</p></div>`;
+}
 /* Verlauf mit Häufigkeiten und Tagen nach der Spritze */
 function checkHistorySheet() {
   const list = [...(D.checks || [])].reverse(), since = Date.now() - 30 * DAY, recent = list.filter(c => c.d >= since);
@@ -3723,6 +3882,7 @@ function checkHistorySheet() {
   const enough = byDay.filter(x => x.n).length >= 3, maxS = Math.max(...byDay.map(x => x.n ? x.s / x.n : 0), 1);
   const moods = list.slice(0, 30).reverse().map(c => [c.d, c.mood]);
   sheet(`<h2 class="sh">Wellbeing</h2>
+    ${patternsCard(true)}
     ${moods.length >= 2 ? `<div class="card" style="padding:12px">${head("Mood", 'smile', 'var(--teal)')}<div style="color:var(--ink)">${lineChart(moods, '#16a896', {h: 90, dots: true})}</div></div>` : ''}
     ${freq.length ? `<div class="card" style="padding:12px">${head("Symptoms, last 30 days", 'activity', 'var(--pro)')}${freq.map(([l, n]) => `<div class="row" style="gap:10px;margin:6px 0"><b style="flex:0 0 42%;font-size:14px">${esc(l)}</b><div style="flex:1">${bar(n / Math.max(recent.length, 1), 'var(--pro)')}</div><span class="small mute num" style="width:44px;text-align:right">${n} d</span></div>`).join('')}</div>` : ''}
     ${enough ? `<div class="card" style="padding:12px">${head("After the injection", 'syringe', 'var(--ind)')}<p class="small mute" style="margin-top:0">How many symptoms you had on average on each day after the injection.</p>
@@ -3802,7 +3962,7 @@ function saveB64(name, mime, b64) {
 }
 
 /* ---------- Cloud-Sicherung: Google Drive (Android) oder iCloud Drive (iPhone) ---------- */
-const backupJson = () => JSON.stringify({...D, session: null, _app: 'OpenReta', _saved: Date.now()});
+const backupJson = () => JSON.stringify({...fullData(), session: null, _app: 'OpenReta', _saved: Date.now()});
 const Backup = {
   supported: () => IS_APP && typeof AndroidApp.backupStatus === 'function',
   status() { try { return JSON.parse(AndroidApp.backupStatus()); } catch (e) { return {linked: false}; } },
@@ -3843,7 +4003,7 @@ function backupSheet() {
     <button class="btn ghost" data-close>Done</button>`);
   const link = $('#bkLink'); if (link) link.onclick = () => { window.__backupLinked = (ok, name) => { if (ok) { D.settings.bkLast = Date.now(); D.settings.bkHash = Backup.hash(); save(); toast(`Connected: ${name || w}`); Native.vibrate(40); } else toast("Not connected"); if (sheetOpen()) backupSheet(); }; AndroidApp.backupLink("OpenReta-backup.json", backupJson()); };
   const now = $('#bkNow'); if (now) now.onclick = async () => { if (await Backup.write(true)) { toast("Backed up"); backupSheet(); } };
-  const rs = $('#bkRestore'); if (rs) rs.onclick = () => confirmSheet("Load data from the cloud backup? Anything that's only on this phone and not yet backed up will be replaced.", "Load", () => { window.__onFile = t => { if (!t) { toast("Backup not readable"); return; } try { D = normalize(JSON.parse(t)); D.settings.bkHash = Backup.hash(); save(); render(); toast("Restored"); } catch (e) { toast("The file doesn't match."); } }; AndroidApp.backupRead(); }, 'var(--fat)');
+  const rs = $('#bkRestore'); if (rs) rs.onclick = () => confirmSheet("Load data from the cloud backup? Anything that's only on this phone and not yet backed up will be replaced.", "Load", () => { window.__onFile = t => { if (!t) { toast("Backup not readable"); return; } try { D = normalize(JSON.parse(t)); splitPersons(); reminderKey = ''; D.settings.bkHash = Backup.hash(); save(); render(); toast("Restored"); } catch (e) { toast("The file doesn't match."); } }; AndroidApp.backupRead(); }, 'var(--fat)');
   const off = $('#bkOff'); if (off) off.onclick = () => confirmSheet("Disconnect? The file in the cloud stays, but is no longer updated.", "Disconnect", () => { AndroidApp.backupUnlink(); toast("Disconnected"); });
   const imp = $('#bkImp'); if (imp) imp.onclick = importData;
 }
@@ -3982,7 +4142,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.13';
+const APP_VERSION = '1.14';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Free, without ads, by users for users.</p>
@@ -4081,6 +4241,77 @@ document.addEventListener('click', e => {
   if (t.id === 'updCheckNow') { t.disabled = true; Upd.err = ''; updAuto(true).then(() => { t.disabled = false; updSheet(); }); }
 });
 
+/* ---------- Personen: mehrere Menschen auf einem Handy, gemeinsame Vials ---------- */
+const pInitial = name => (String(name || '?').trim()[0] || '?').toUpperCase();
+const pAvatar = (id, size = 30) => `<span class="pav" style="--c:${pColor(id)};width:${size}px;height:${size}px;font-size:${Math.round(size * .45)}px">${esc(pInitial(pName(id)))}</span>`;
+/* Erste Person anlegen, sobald es eine zweite gibt */
+function ensureMe() {
+  if (!D.people.length) D.people.push({id: 'me', name: D.profile?.name || "Person 1", color: PCOLS[0]});
+}
+function personBar() {
+  if (!multiP()) return '';
+  return `<button class="pbar" id="pSwitch" aria-label="${esc(fmtN("Switch person, active: {n}", pName()))}">${pAvatar(pid(), 26)}<b>${esc(pName())}</b><span class="small mute">${ic('arrow-left-right')}Switch</span></button>`;
+}
+function switchSheet() {
+  sheet(`<h2 class="sh">${ic('users')}Who's up?</h2>
+    <div class="plist">${D.people.map((x, i) => `<button class="pitem" data-pto="${x.id}" aria-pressed="${x.id === pid()}" style="animation-delay:${i * 50}ms">${pAvatar(x.id, 42)}<div style="flex:1;text-align:left"><b>${esc(x.name)}</b><div class="small mute">${x.id === pid() ? "Active" : personLine(x.id)}</div></div>${x.id === pid() ? ic('check', 'var(--teal)') : ic('chevron-right', 'var(--mute)')}</button>`).join('')}</div>
+    <button class="btn ghost" style="margin-top:6px" id="pManage">${ic('user-cog')}Manage people</button>`);
+  document.querySelectorAll('[data-pto]').forEach(b => b.onclick = () => { const id = b.dataset.pto; closeSheet(); if (id !== pid()) { setPerson(id); commit(); toast(fmtN("Now active: {n}", pName())); } });
+  $('#pManage').onclick = () => peopleSheet();
+}
+/* Kurze Zeile: letzte Spritze der Person */
+function personLine(id) {
+  return withPerson(id, () => { const l = lastInj(); return l ? `${fmtN("Last {n}", fdate(l.d))}, ${fmt(l.mg, 2)} mg` : "No injection yet"; });
+}
+function peopleSheet() {
+  const one = !multiP();
+  sheet(`<h2 class="sh">${ic('users')}People</h2>
+    <p class="small mute" style="margin-top:0">Does someone else take it too, for example from the same vial? Each person has their own injections, level, weight, food, training and injection sites. Vials, pens and the calculator are shared, every dose is taken from the same vial.</p>
+    ${one ? '' : `<div class="plist">${D.people.map(x => `<div class="pitem" style="cursor:default">${pAvatar(x.id, 38)}<div style="flex:1;min-width:0"><b>${esc(x.name)}</b>${x.id === pid() ? " <span class=\"chip\" style=\"--c:var(--teal)\">Active</span>" : ''}<div class="small mute">${personLine(x.id)}</div></div><button class="iconbtn" data-pedit="${x.id}" aria-label="${esc(fmtN("Edit {n}", x.name))}">${ic('pencil')}</button></div>`).join('')}</div>`}
+    <button class="btn" style="--c:var(--teal);margin-top:8px" id="pAdd">${ic('user-plus')}Add person</button>
+    <p class="small mute" style="margin-bottom:0">${ic('info')} Health Connect, Apple Health and steps only apply to the first person, because they come from the phone.</p>`);
+  $('#pAdd').onclick = addPersonSheet;
+  document.querySelectorAll('[data-pedit]').forEach(b => b.onclick = () => editPersonSheet(b.dataset.pedit));
+}
+function addPersonSheet() {
+  ensureMe();
+  const n = (D.people.length || 1) + 1, free = PCOLS.find(c => !D.people.some(x => x.color === c)) || PCOLS[n % PCOLS.length];
+  formSheet({title: "Add person", col: 'var(--teal)', saveLabel: "Create and switch", top: `<p class="small mute" style="margin-top:0">A few details so goals and starting values fit. Everything stays on this phone.</p>`,
+    fields: [{id: 'nm', l: "Name", type: 'text', v: `Person ${n}`, ph: `Person ${n}`}, {id: 'by', l: "Year of birth", ph: "e.g. 1994"}, {id: 'sex', l: "Sex", type: 'select', v: 'w', options: [['m', "Male"], ['w', "Female"]]}, {id: 'h', l: "Height", u: 'cm', ph: '170'}, {id: 'kg', l: "Weight", u: 'kg', ph: '80'}],
+    onSave: v => {
+      if (D.session) { toast("Finish the current workout first."); return false; }
+      ensureMe();
+      const id = 'p' + uid().slice(0, 8), name = (v.nm || '').trim().slice(0, 24) || `Person ${n}`;
+      D.people.push({id, name, color: free});
+      setPerson(id);
+      D.profile = {name, birthYear: v.by || 0, sex: v.sex, height: v.h || 0, goalKg: 0};
+      if (v.kg) { D.weights.push({id: uid(), d: Date.now(), kg: v.kg}); const sg = suggestGoals(v.kg, v.h, age(), v.sex); D.goals.kcal = sg.kcal; D.goals.p = sg.p; }
+      setTimeout(() => toast(fmtN("Now active: {n}", name)), 50);
+    }});
+}
+function editPersonSheet(id) {
+  const x = personOf(id); if (!x) return;
+  let col = x.color;
+  formSheet({title: "Edit person", col: 'var(--ind)', fields: [{id: 'nm', l: "Name", type: 'text', v: x.name}, {type: 'html', html: `<div class="section-title">Colour</div><div class="pcols">${PCOLS.map(c => `<button type="button" data-pcol="${c}" style="--c:${c}" aria-pressed="${c === col}" aria-label="${c}"></button>`).join('')}</div>`}],
+    onSave: v => { x.name = (v.nm || '').trim().slice(0, 24) || x.name; x.color = col; if (id === pid() && D.profile) D.profile.name = x.name; else if (x.main?.profile) x.main.profile.name = x.name; },
+    onDelete: D.people.length > 1 && id !== pid() ? () => deletePerson(id) : null});
+  document.querySelectorAll('[data-pcol]').forEach(b => b.onclick = () => { col = b.dataset.pcol; document.querySelectorAll('[data-pcol]').forEach(y => y.setAttribute('aria-pressed', y.dataset.pcol === col)); });
+  if (id === pid() && D.people.length > 1) { const p = document.createElement('p'); p.className = 'small mute'; p.textContent = "The active person can't be deleted. Switch to someone else first."; $('#saveF')?.after(p); }
+}
+function deletePerson(id) {
+  for (const k of PLISTS) { if (k === 'photos') for (const ph of (HIDDEN.photos || []).filter(it => it.p === id)) Photos.del(ph.id); HIDDEN[k] = (HIDDEN[k] || []).filter(it => (it.p || 'me') !== id); }
+  D.people = D.people.filter(x => x.id !== id);
+  if (D.people.length === 1 && D.people[0].id === 'me') D.people = [];
+  reminderKey = '';
+  toast("Person and their entries deleted");
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('#pSwitch,#openPeople'); if (!t) return;
+  if (t.id === 'pSwitch') switchSheet(); else peopleSheet();
+});
+/* Nur für automatische Tests (Flag wird nur im Testlauf gesetzt) */
+if (window.__noCheckin === 1 && window.__testHook) window.__T = f => f({D, HIDDEN, vialLeft, withPerson, nextDue, pid});
+
 
 /* ---------- Steuerung ---------- */
 const TABS = [['home', "Overview", 'layout-grid'], ['inj', "Injection", 'syringe'], ['train', "Training", 'dumbbell'], ['body', "Body", 'scale'], ['food', "Nutrition", 'utensils']];
@@ -4090,7 +4321,7 @@ function render() {
   $('#tabbar').style.display = D.session ? 'none' : '';
   const scr = $('#screen'), top = scr.scrollTop;
   let html;
-  try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : U.tab === 'home' ? updBanner() : '') + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
+  try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : personBar() + (U.tab === 'home' ? updBanner() : '')) + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
   catch (e) { console.error(e); html = `<section class="card"><b>Something went wrong here.</b><p class="small mute">${esc(e.message)}</p></section>`; }
   scr.innerHTML = html;
   scr.scrollTop = top;
@@ -4223,7 +4454,7 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('input', e => {
   const t = e.target, v = num(t.value);
-  if (t.id === 'cdose' || t.id === 'cvial') { if (t.id === 'cdose') D.calc.dose = v || 0; else D.calc.vial = v || 0; save(); const o = $('#calcOut'); if (o && D.calc.vial > 0 && D.calc.water > 0) { o.innerHTML = calcOut(); icons(); } }
+  if (t.id === 'cdose' || t.id === 'cvial') { if (t.id === 'cdose') D.calc.dose = v || 0; else D.calc.vial = v || 0; save(); const o = $('#calcOut'); if (o && D.calc.vial > 0 && D.calc.water > 0) { o.innerHTML = calcOut(false); icons(); } }
   if (t.dataset.w && D.session) { const [a, b] = t.dataset.w.split('-').map(Number); D.session.ex[a].sets[b].w = v ?? 0; save(); }
   if (t.dataset.rir && D.session) { const [a, b] = t.dataset.rir.split('-').map(Number); D.session.ex[a].sets[b].rir = t.value === '' ? '' : Math.max(0, Math.min(10, Math.round(v ?? 0))); save(); }
   if (t.dataset.r && D.session) { const [a, b] = t.dataset.r.split('-').map(Number); D.session.ex[a].sets[b].r = Math.round(v ?? 0); save(); }
@@ -4251,5 +4482,12 @@ if (WEB) cloudInit(); else if (!D.profile) startOnboarding();
 syncReminder(); syncExpReminder(); syncPhotoReminder();
 if (HC.on()) setTimeout(() => hcPull(false), 800);
 setTimeout(() => updAuto(false), 2500);
+/* Spritzengröße wählen (Rechner) */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-syr]'); if (!b) return;
+  D.settings.syr = +b.dataset.syr; save(); Native.vibrate(15);
+  const o = $('#calcOut'); if (o && D.calc.vial > 0 && D.calc.water > 0) { o.innerHTML = calcOut(true); icons(); }
+  document.querySelectorAll('[data-syr]').forEach(x => x.setAttribute('aria-pressed', x.dataset.syr === b.dataset.syr));
+});
 
 }

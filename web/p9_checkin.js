@@ -81,9 +81,85 @@ function checkCard() {
   return `<section class="card" data-cicard="1" role="button" tabindex="0">${head('Befinden', 'heart-handshake', 'var(--pro)', c ? `<span class="small mute">heute erledigt</span>` : '')}
     ${c ? `<div class="row" style="gap:10px;margin-bottom:8px"><span style="color:${MOODS[c.mood - 1][1]}" class="moodbig">${ic(MOODS[c.mood - 1][0])}</span><div style="flex:1"><b>${MOODS[c.mood - 1][2]}</b><div class="small mute">${symCount(c) ? Object.entries(c.sym).map(([k, v]) => SYMS.find(s => s[0] === k)?.[1] + (v === 2 ? ' (stark)' : '')).join(', ') : 'Keine Beschwerden'}</div></div></div>`
       : `<button class="btn" style="--c:var(--pro);margin-bottom:10px" id="ciOpen">${ic('heart-handshake')}Check-in machen</button>`}
-    ${strip}</section>`;
+    ${strip}${(() => { const t = patternsCard(false); return t ? `<div class="patteaser">${t}</div>` : ''; })()}</section>`;
 }
 
+
+/* ---------- Deine Muster: Auswertung der eigenen Check-ins (keine Bewertung, nur Häufigkeiten) ---------- */
+const symLoad = c => Object.values(c.sym || {}).reduce((a, v) => a + (v || 0), 0);
+const dayWord = n => n === 0 ? 'am Spritztag' : fmtN('an Tag {n}', n);
+const dayRange = (a, b) => a === b ? dayWord(a) : a === 0 ? fmtN('vom Spritztag bis Tag {n}', b) : fmtN('an Tag {n} bis', a) + ' ' + b;
+function ciPatterns() {
+  const checks = D.checks || [], inj = D.inj || [];
+  const need = Math.max(0, 7 - checks.length);
+  if (need || inj.length < 1) return {need: need || 1};
+  const offOf = c => { const li = [...inj].reverse().find(i => dayStart(i.d) <= dayStart(c.d)); if (!li) return -1; const o = Math.round((dayStart(c.d) - dayStart(li.d)) / DAY); return o >= 0 && o <= 6 ? o : -1; };
+  const rows = checks.map(c => ({c, o: offOf(c)})).filter(r => r.o >= 0);
+  const out = {sym: [], incs: [], trend: null, hunger: null};
+  for (const [k, l] of SYMS) {
+    const by = Array.from({length: 7}, () => ({n: 0, y: 0}));
+    for (const r of rows) { by[r.o].n++; if (r.c.sym?.[k]) by[r.o].y++; }
+    const total = by.reduce((a, x) => a + x.y, 0); if (total < 3) continue;
+    const rate = by.map(x => x.n ? x.y / x.n : 0), mx = Math.max(...rate), i0 = rate.indexOf(mx);
+    let a = i0, b = i0;
+    while (a > 0 && by[a - 1].n && rate[a - 1] >= .6 * mx) a--;
+    while (b < 6 && by[b + 1].n && rate[b + 1] >= .6 * mx) b++;
+    const inWin = by.slice(a, b + 1).reduce((s, x) => s + x.y, 0);
+    if (inWin / total < .5) continue;
+    out.sym.push({k, l, rate, a, b, inWin, total});
+  }
+  out.sym.sort((x, y) => y.total - x.total); out.sym = out.sym.slice(0, 3);
+  /* Dosiserhöhungen: Beschwerden in der Woche davor und danach */
+  const byCmp = {};
+  for (const i of inj) (byCmp[cmpOf(i)] = byCmp[cmpOf(i)] || []).push(i);
+  for (const list of Object.values(byCmp)) for (let j = 1; j < list.length; j++) {
+    const prev = list[j - 1], cur = list[j];
+    if (cur.mg <= prev.mg + 1e-6) continue;
+    const s0 = dayStart(cur.d), next = list.slice(j + 1).find(x => x.mg > cur.mg + 1e-6);
+    const before = checks.filter(c => c.d >= Math.max(dayStart(prev.d), s0 - 7 * DAY) && c.d < s0);
+    const after = checks.filter(c => c.d >= s0 && c.d < Math.min(s0 + 7 * DAY, next ? dayStart(next.d) : Infinity));
+    if (before.length < 2 || after.length < 2) continue;
+    const avg = a => a.reduce((s, c) => s + symLoad(c), 0) / a.length, b0 = avg(before), a0 = avg(after);
+    /* Vergleich Tag für Tag mit derselben Stelle im Zyklus davor, weil Beschwerden oft jede Woche am selben Tag kommen */
+    const at = (arr, t) => { const c = arr.find(x => dayStart(x.d) === t); return c ? symLoad(c) : null; };
+    const pairs = Array.from({length: 7}, (_, k) => [at(after, s0 + k * DAY), at(checks, s0 - 7 * DAY + k * DAY) ?? b0]);
+    const ok = k => pairs.slice(k).every(([x, y]) => x == null || x <= y + .5);
+    let back = -1; if (a0 > b0 + .3) for (let k = 1; k < 7; k++) if (pairs[k][0] != null && ok(k)) { back = k; break; }
+    out.incs.push({d: cur.d, from: prev.mg, to: cur.mg, cmp: cmpOf(cur), b0, a0, back, n: after.length});
+  }
+  out.incs = out.incs.slice(-3).reverse();
+  /* Verlauf: erste zwei Wochen gegen die letzten zwei Wochen */
+  if (checks.length >= 10 && checks[checks.length - 1].d - checks[0].d >= 28 * DAY) {
+    const first = checks.filter(c => c.d < checks[0].d + 14 * DAY), last = checks.filter(c => c.d > checks[checks.length - 1].d - 14 * DAY);
+    if (first.length >= 4 && last.length >= 4) { const f = first.reduce((s, c) => s + symLoad(c), 0) / first.length, l = last.reduce((s, c) => s + symLoad(c), 0) / last.length; if (Math.abs(f - l) >= .3) out.trend = {f, l}; }
+  }
+  /* Hunger nach Tag seit der Spritze */
+  const hb = Array.from({length: 7}, () => ({n: 0, s: 0}));
+  for (const r of rows) if (r.c.hunger) { hb[r.o].n++; hb[r.o].s += r.c.hunger; }
+  const hv = hb.map(x => x.n >= 2 ? x.s / x.n : null), hd = hv.map((v, i) => [v, i]).filter(x => x[0] != null);
+  const win = (i, test) => { let a = i, b = i; while (a > 0 && hv[a - 1] != null && test(hv[a - 1])) a--; while (b < 6 && hv[b + 1] != null && test(hv[b + 1])) b++; return [a, b]; };
+  if (hd.length >= 4) { const lo = hd.reduce((m, x) => x[0] < m[0] ? x : m), hi = hd.reduce((m, x) => x[0] > m[0] ? x : m); if (hi[0] - lo[0] >= .8) out.hunger = {lo: win(lo[1], v => v <= lo[0] + .3), hi: win(hi[1], v => v >= hi[0] - .3), hv}; }
+  out.any = out.sym.length || out.incs.length || out.trend || out.hunger;
+  return out;
+}
+const patStrip = (vals, col) => { const mx = Math.max(...vals.map(v => v || 0), .001); return `<div class="patstrip">${vals.map((v, i) => `<div style="animation-delay:${i * 45}ms"><i style="--c:${col};opacity:${v == null ? .12 : .18 + .82 * (v / mx)}"></i><b>${i === 0 ? ic('syringe') : i}</b></div>`).join('')}</div>`; };
+function patternsCard(full = true) {
+  const p = ciPatterns();
+  if (p.need) return full ? `<div class="card patcard" style="padding:12px">${head('Deine Muster', 'sparkles', 'var(--vio)')}<p class="small mute" style="margin:0">${fmtN('Noch {n} Check-ins, dann zeigt die App hier, an welchen Tagen nach der Spritze und nach Dosiserhöhungen du Beschwerden hattest.', p.need)}</p></div>` : '';
+  if (!p.any) return full ? `<div class="card patcard" style="padding:12px">${head('Deine Muster', 'sparkles', 'var(--vio)')}<p class="small mute" style="margin:0">Bisher kein deutliches Muster. Je mehr Check-ins, desto genauer.</p></div>` : '';
+  const rows = [];
+  for (const x of p.sym) rows.push(`<div class="patrow">${tile('activity', 'var(--pro)')}<div style="flex:1;min-width:0"><b>${esc(x.l)}</b><div class="small mute">${fmtN('Meist {n} nach der Spritze', dayRange(x.a, x.b))} ${fmtN('({n} von {m} Mal)', x.inWin).replace('{m}', x.total)}</div>${patStrip(x.rate, 'var(--pro)')}</div></div>`);
+  for (const x of p.incs) {
+    const mx = Math.max(x.a0, x.b0, .5), up = x.a0 > x.b0 + .3;
+    rows.push(`<div class="patrow">${tile('trending-up', 'var(--ora)')}<div style="flex:1;min-width:0"><b>${fmtN('Erhöhung auf {n} mg', fmt(x.to, 2))}</b> <span class="small mute">${fdate(x.d)}</span>
+      <div class="small mute">${up ? fmtN('Danach mehr Beschwerden: Ø {n} pro Tag', fmt(x.a0, 1)) + ' ' + fmtN('statt {n}', fmt(x.b0, 1)) + '. ' + (x.back > 0 ? fmtN('Nach {n} Tagen wieder wie vorher.', x.back) : 'In der Woche danach nicht wieder wie vorher.') : 'Danach nicht mehr Beschwerden als vorher.'}</div>
+      <div class="patbars"><div><span>Vorher</span><i style="--w:${x.b0 / mx * 100}%;--c:var(--mute)"></i><b class="num">${fmt(x.b0, 1)}</b></div><div><span>Danach</span><i style="--w:${x.a0 / mx * 100}%;--c:var(--ora)"></i><b class="num">${fmt(x.a0, 1)}</b></div></div></div></div>`);
+  }
+  if (p.trend) rows.push(`<div class="patrow">${tile(p.trend.l < p.trend.f ? 'trending-down' : 'trending-up', 'var(--teal)')}<div style="flex:1"><b>${p.trend.l < p.trend.f ? 'Weniger Beschwerden als am Anfang' : 'Mehr Beschwerden als am Anfang'}</b><div class="small mute">${fmtN('Erste zwei Wochen Ø {n} pro Tag', fmt(p.trend.f, 1))}, ${fmtN('letzte zwei Wochen Ø {n}', fmt(p.trend.l, 1))}.</div></div></div>`);
+  if (p.hunger) rows.push(`<div class="patrow">${tile('utensils', 'var(--carb)')}<div style="flex:1;min-width:0"><b>Hunger</b><div class="small mute">${fmtN('Am kleinsten {n}', dayRange(...p.hunger.lo))}, ${fmtN('am größten {n}', dayRange(...p.hunger.hi))}.</div>${patStrip(p.hunger.hv, 'var(--carb)')}</div></div>`);
+  if (!full) return rows.slice(0, 1).join('');
+  return `<div class="card patcard" style="padding:12px">${head('Deine Muster', 'sparkles', 'var(--vio)')}${rows.join('')}<p class="small mute" style="margin:10px 0 0">${ic('info')} Nur deine eigenen Einträge gezählt, keine medizinische Bewertung. Starke oder anhaltende Beschwerden ärztlich abklären.</p></div>`;
+}
 /* Verlauf mit Häufigkeiten und Tagen nach der Spritze */
 function checkHistorySheet() {
   const list = [...(D.checks || [])].reverse(), since = Date.now() - 30 * DAY, recent = list.filter(c => c.d >= since);
@@ -97,6 +173,7 @@ function checkHistorySheet() {
   const enough = byDay.filter(x => x.n).length >= 3, maxS = Math.max(...byDay.map(x => x.n ? x.s / x.n : 0), 1);
   const moods = list.slice(0, 30).reverse().map(c => [c.d, c.mood]);
   sheet(`<h2 class="sh">Befinden</h2>
+    ${patternsCard(true)}
     ${moods.length >= 2 ? `<div class="card" style="padding:12px">${head('Stimmung', 'smile', 'var(--teal)')}<div style="color:var(--ink)">${lineChart(moods, '#16a896', {h: 90, dots: true})}</div></div>` : ''}
     ${freq.length ? `<div class="card" style="padding:12px">${head('Beschwerden, letzte 30 Tage', 'activity', 'var(--pro)')}${freq.map(([l, n]) => `<div class="row" style="gap:10px;margin:6px 0"><b style="flex:0 0 42%;font-size:14px">${esc(l)}</b><div style="flex:1">${bar(n / Math.max(recent.length, 1), 'var(--pro)')}</div><span class="small mute num" style="width:44px;text-align:right">${n} Tg.</span></div>`).join('')}</div>` : ''}
     ${enough ? `<div class="card" style="padding:12px">${head('Nach der Spritze', 'syringe', 'var(--ind)')}<p class="small mute" style="margin-top:0">Wie viele Beschwerden du im Schnitt am jeweiligen Tag nach der Injektion hattest.</p>

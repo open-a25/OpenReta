@@ -121,6 +121,7 @@ function inj() {
   if (v) {
     const left = vialLeft(v), frac = left / v.total, dose = li ? li.mg : D.calc.dose, k = conc(v), mixedDays = Math.max(0, Math.round((dayStart(now) - dayStart(v.mixed)) / DAY));
     const ed = expDays(v), own = vialOwn(v), outs = vialOuts(v), shared = outs.filter(o => o.kind === 'share').reduce((s, o) => s + o.mg, 0), wasted = outs.filter(o => o.kind !== 'share').reduce((s, o) => s + o.mg, 0), wk = vialWeekly(v);
+    const byP = multiP() ? D.people.map(x => [x.name, allInj().filter(i => (i.p || 'me') === x.id).reduce((s, i) => s + injFrom(i, v), 0), x.color]) : [['Du', own, 'var(--ind)']];
     const expCol = ed === null ? 'var(--mute)' : ed < 0 ? 'var(--pro)' : ed <= 3 ? 'var(--ora)' : 'var(--teal)';
     vialCard = `<section class="card">
     ${head(isPen(v) ? 'Aktiver Pen' : 'Aktives Vial', isPen(v) ? 'syringe' : 'test-tubes', 'var(--vio)', `<button class="chip preset" style="--c:var(--vio)" id="vialList">${ic('history')}Verlauf</button>`)}
@@ -135,9 +136,9 @@ function inj() {
         <div class="chips">${dose && left + 1e-6 < dose ? chip(`Reicht nicht mehr für ${fmt(dose, 2)} mg`, 'triangle-alert', 'var(--ora)') : dose && !wk.others ? chip(`Reicht für ${Math.floor(left / dose + 1e-6)} × ${fmt(dose, 2)} mg`, 'syringe', 'var(--ind)') : ''}${wk.others && wk.total > 0 ? chip(`Bei euch zusammen etwa ${fmt(left / wk.total, 1)} Wochen`, 'users', 'var(--teal)') : ''}${v.exp ? chip(`${expText(ed)}`, ed !== null && ed <= 3 ? 'triangle-alert' : 'calendar-clock', expCol) : ''}</div>
       </div>
     </div>
-    ${shared || wasted ? `<div style="margin-top:12px">
-      <div class="row" style="gap:2px;height:10px;border-radius:9px;overflow:hidden;background:var(--soft)">${[[own, 'var(--ind)'], [shared, 'var(--teal)'], [wasted, 'var(--ora)'], [left, 'color-mix(in srgb,var(--vio) 30%,transparent)']].map(x => `<span style="height:100%;width:${x[0] / v.total * 100}%;background:${x[1]}"></span>`).join('')}</div>
-      <div class="row small" style="gap:12px;flex-wrap:wrap;margin-top:6px">${[['Du', own, 'var(--ind)'], ['Andere', shared, 'var(--teal)'], ['Verworfen/sonst.', wasted, 'var(--ora)'], ['Übrig', left, 'var(--vio)']].filter(x => x[1] > 0 || x[0] === 'Übrig').map(x => `<span class="row" style="gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:${x[2]}"></span><b>${x[0]}</b> <span class="mute">${fmt(x[1], 2)} mg</span></span>`).join('')}</div>
+    ${shared || wasted || multiP() ? `<div style="margin-top:12px">
+      <div class="row" style="gap:2px;height:10px;border-radius:9px;overflow:hidden;background:var(--soft)">${[...byP.map(x => [x[1], x[2]]), [shared, 'var(--teal)'], [wasted, 'var(--ora)'], [left, 'color-mix(in srgb,var(--vio) 30%,transparent)']].map(x => `<span style="height:100%;width:${x[0] / v.total * 100}%;background:${x[1]}"></span>`).join('')}</div>
+      <div class="row small" style="gap:12px;flex-wrap:wrap;margin-top:6px">${[...byP, ['Andere', shared, 'var(--teal)'], ['Verworfen/sonst.', wasted, 'var(--ora)'], ['Übrig', left, 'var(--vio)']].filter(x => x[1] > 0 || x[0] === 'Übrig').map(x => `<span class="row" style="gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:${x[2]}"></span><b>${esc(x[0])}</b> <span class="mute">${fmt(x[1], 2)} mg</span></span>`).join('')}</div>
     </div>` : ''}
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px"><button class="btn ghost" style="--c:var(--teal);padding:12px 6px;font-size:14px" id="vialOut">${ic('share-2')}Entnahme</button><button class="btn ghost" style="--c:var(--vio);padding:12px 6px;font-size:14px" id="vialFix">${ic('pencil')}Ändern</button><button class="btn ghost" style="--c:var(--vio);padding:12px 6px;font-size:14px" id="newVial">${ic('flask-conical')}Neu</button></div>
     <p class="small mute" style="margin:8px 0 0">Entnahme: Dosis für jemand anderen, verworfen oder sonstiges. Wird vom ${contName(v)} abgezogen, zählt aber nicht zu deinen Injektionen.</p>
@@ -169,12 +170,34 @@ function pauseBanner() {
   return `<div class="gbox" style="--c:var(--mute);margin-top:12px">${ic('circle-pause')}<span><b>${esc(pauseText(p))}</b> ${fmtN('Seit {n}', fdate(p.d))}${p.reason ? `, ${esc(skipReason(p.reason))}` : ''}. Die App erinnert dich nicht an Injektionen, solange die Pause läuft.<br><button class="chip preset" style="--c:var(--ind);margin-top:8px" id="endPause">${ic('play')}Pause beenden</button></span></div>`;
 }
 const skipItem = i => `<div class="item" data-skipedit="${i.id}" role="button" tabindex="0">${tile('circle-pause', 'var(--mute)')}<div style="flex:1"><b>${fdate(i.d)}</b><div class="small mute">${i.kind === 'pause' ? esc(pauseText(i)) : 'Dosis bewusst ausgelassen'}${i.reason ? `, ${esc(skipReason(i.reason))}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num mute">0 mg</b></div>`;
-function calcOut() {
-  const c = D.calc, cc = c.vial / c.water, units = c.dose / cc * 100;
+/* Spritzengröße: alle U-100, nur Fassungsvermögen und Skala sind anders */
+const SYRS = [30, 50, 100];
+const syrCap = () => SYRS.includes(D.settings.syr) ? D.settings.syr : 100;
+const syrStep = cap => cap === 100 ? 2 : 1;
+/* Wie oft aufziehen, wenn die Dosis nicht in eine Spritze passt */
+const syrDraws = (units, cap = syrCap()) => { const out = []; let r = Math.round(units * 10) / 10; while (r > cap + .05 && out.length < 9) { out.push(cap); r = Math.round((r - cap) * 10) / 10; } out.push(r); return out; };
+const syrNote = (units, cap = syrCap()) => units > cap + .05 ? fmtN('Passt nicht in eine {n}-E-Spritze', cap) + `: ${fmtN('{n}× aufziehen', syrDraws(units, cap).length)}, ${syrDraws(units, cap).map(x => fmt(x)).join(' + ')} ${UNIT}.` : '';
+function syrScale(units, cap = syrCap(), anim = true) {
+  const L = 40, W = 250, u = Math.max(0, Math.min(units || 0, cap)), w = u / cap * W, step = syrStep(cap), major = cap === 100 ? 10 : 5, lab = cap === 50 ? 10 : major;
+  let ticks = '';
+  for (let t = 0; t <= cap + 1e-9; t += step) { const x = L + t / cap * W, big = t % major === 0; ticks += `<line x1="${x.toFixed(1)}" y1="22" x2="${x.toFixed(1)}" y2="${big ? 36 : 29}" stroke="currentColor" stroke-opacity="${big ? .55 : .3}" stroke-width="${big ? 1.6 : 1}"/>`; if (t % lab === 0) ticks += `<text x="${x.toFixed(1)}" y="60" text-anchor="middle" font-size="10" font-weight="800" fill="currentColor" fill-opacity=".55">${t}</text>`; }
+  return `<svg class="syr${anim ? ' grow' : ''}" viewBox="0 0 330 66" role="img" aria-label="${esc(fmtN('{n}-E-Spritze', cap))}: ${fmt(u)} ${UNIT}">
+    <rect x="4" y="27" width="${L - 4}" height="5" rx="2" fill="currentColor" fill-opacity=".35"/>
+    <rect x="${L}" y="18" width="${W}" height="24" rx="5" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-opacity=".35" stroke-width="2"/>
+    <rect class="syrfill" x="${L}" y="20" width="${w.toFixed(1)}" height="20" rx="3" fill="var(--vio)" fill-opacity=".55"/>
+    ${ticks}
+    <g class="syrplunger" style="--dx:${w.toFixed(1)}px"><rect x="${L + 1}" y="19" width="6" height="22" rx="2" fill="var(--vio)"/><rect x="${L + 7}" y="27" width="${W + 18}" height="6" rx="2" fill="currentColor" fill-opacity=".25"/><rect x="${L + W + 25}" y="16" width="5" height="28" rx="2" fill="currentColor" fill-opacity=".35"/></g>
+  </svg>`;
+}
+const syrPick = () => `<div class="syrpick" role="group" aria-label="Spritzengröße">${SYRS.map(n => `<button type="button" data-syr="${n}" aria-pressed="${syrCap() === n}">${n} ${UNIT}<small>${fmt(n / 100, 1)} ml</small></button>`).join('')}</div>`;
+function calcOut(anim = true) {
+  const c = D.calc, cc = c.vial / c.water, units = c.dose / cc * 100, cap = syrCap(), step = syrStep(cap), note = syrNote(units, cap);
+  const off = !note && units > 0 && Math.abs(units / step - Math.round(units / step)) > .05;
   return `<div class="big" style="margin:6px 0">${fmt(units)}<small>Einheiten</small></div>
-    <div class="mute small">= ${fmt(c.dose / cc, 3)} ml auf einer U-100-Spritze, Konzentration ${fmt(cc, 2)} mg/ml</div>
-    <div style="margin-top:12px">${bar(units / 100, 'var(--vio)')}<div class="row between small mute" style="margin-top:4px"><span>0</span><span>50</span><span>100 E</span></div></div>
-    ${units > 100 ? `<p>${chip('Mehr als 100 E passen nicht in eine 1-ml-Spritze', 'triangle-alert', 'var(--ora)')}</p>` : ''}`;
+    <div class="mute small">= ${fmt(c.dose / cc, 3)} ml (U-100), Konzentration ${fmt(cc, 2)} mg/ml</div>
+    <div class="syrbox">${syrScale(units, cap, anim)}</div>
+    ${syrPick()}
+    ${note ? `<div class="gbox" style="--c:var(--ora);margin-top:10px">${ic('triangle-alert')}<span>${esc(note)}</span></div>` : off ? `<p class="small mute" style="margin:8px 0 0">${ic('ruler')} ${fmtN('Striche alle {n} E', step)}: ${fmtN('{n} E liegt zwischen', fmt(units))} ${Math.floor(units / step) * step} ${fmtN('und {n}', Math.ceil(units / step) * step)}.</p>` : ''}`;
 }
 
 const leanLine = () => {

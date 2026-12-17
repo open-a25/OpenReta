@@ -19,13 +19,15 @@ Updates on Android: from version 1.12 the app shows a banner when a new version 
 
 ## Features
 
-- **Injections:** log doses, injection-site map, reminders, estimated level curve, vials and pens with remaining amount, skipped doses and breaks
+- **Injections:** log doses, injection-site map, reminders, estimated level curve, vials and pens with remaining amount, one dose split across an old and a new vial, skipped doses and breaks
 - **Compounds:** Retatrutide, Tirzepatide, Semaglutide, each with its own colour, curve and half-life
-- **Reta calculator:** BAC water and units on a U-100 syringe
+- **Reta calculator:** BAC water and units, drawn on your syringe size (30, 50 or 100 U), with a warning if a dose doesn't fit
 - **Food:** photo, barcode (Open Food Facts), chat, or paste an answer from any AI (ChatGPT, Claude …), macros and protein goal
 - **Training:** strength plans by muscle group with starting weights and progression, "machine taken" with alternatives, GPS running with elevation, optional map (OpenStreetMap), running goals, weekly/monthly/yearly stats and progress charts, other sports, steps from Health
 - **Body:** weight, body fat, muscle, circumferences, BMI, weight-loss pace with lean-mass warning, monthly progress photos
-- **Daily check-in** with symptoms and streak, calendar, beginner's guide with animations
+- **Daily check-in** with symptoms and streak, plus "Your patterns": on which days after the injection and after dose increases you had symptoms (your own data only, no medical assessment)
+- **Several people on one phone**, for example sharing a vial: each person has their own injections, level, weight, food and training, vials are shared
+- Calendar, beginner's guide with animations
 - **Progress report as PDF** to take to your doctor, CSV export, backup to Google Drive or iCloud Drive
 - **Health Connect** (Android) and Apple Health
 - Languages: German, English (more welcome, see below)

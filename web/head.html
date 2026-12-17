@@ -96,6 +96,47 @@ input.sw:checked::after{left:23px}
 @keyframes sFill{from{clip-path:inset(100% 0 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes sDrop{0%,100%{transform:translateY(-2px);opacity:.6}50%{transform:translateY(3px);opacity:1}}
 @media (prefers-reduced-motion:reduce){.splitcard.anim,.splitcard.anim .sico,.srow,.srow .sv,.sarrow svg{animation:none}}
+.syrbox{margin-top:12px;color:var(--ink)}.syr{width:100%;height:auto;display:block;overflow:hidden}
+.syr .syrfill{transform-box:fill-box;transform-origin:left center}.syr .syrplunger{transform:translateX(var(--dx))}
+.syr.grow .syrfill{animation:syrFill .8s cubic-bezier(.2,.9,.3,1) both}.syr.grow .syrplunger{animation:syrPush .8s cubic-bezier(.2,.9,.3,1) both}
+@keyframes syrFill{from{transform:scaleX(0)}}@keyframes syrPush{from{transform:translateX(0)}}
+.syrpick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.syrpick button{border:2px solid var(--line);background:var(--card);border-radius:12px;padding:7px 4px;font-weight:900;color:var(--ink);line-height:1.1;transition:transform .15s,border-color .2s,background .2s}
+.syrpick button small{display:block;font-weight:700;color:var(--mute);font-size:11px;margin-top:2px}
+.syrpick button[aria-pressed=true]{border-color:var(--vio);background:color-mix(in srgb,var(--vio) 12%,var(--card));color:var(--vio)}
+.syrpick button:active{transform:scale(.95)}
+@media (prefers-reduced-motion:reduce){.syr.grow .syrfill,.syr.grow .syrplunger{animation:none}}
+.patcard .patrow{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);animation:sIn .4s cubic-bezier(.2,.9,.3,1.2) both}
+.patcard .patrow:first-of-type{border-top:0}.patcard .patrow:nth-of-type(2){animation-delay:.08s}.patcard .patrow:nth-of-type(3){animation-delay:.16s}.patcard .patrow:nth-of-type(n+4){animation-delay:.24s}
+.patstrip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+.patstrip div{display:flex;flex-direction:column;align-items:center;gap:3px;animation:sPop .45s cubic-bezier(.2,.9,.3,1.6) both}
+.patstrip i{display:block;width:100%;height:18px;border-radius:6px;background:var(--c)}
+.patstrip b{font-size:10px;color:var(--mute);height:12px;display:grid;place-items:center}.patstrip b svg{width:11px;height:11px}
+.patbars{margin-top:8px;display:grid;gap:5px}.patbars div{display:grid;grid-template-columns:54px 1fr 30px;align-items:center;gap:6px;font-size:12px;color:var(--mute);font-weight:700}
+.patbars i{display:block;height:10px;border-radius:5px;background:var(--line);position:relative;overflow:hidden}
+.patbars i::after{content:'';position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:5px;background:var(--c);animation:barGrow .8s .2s cubic-bezier(.2,.9,.3,1) both}
+.patbars b{text-align:right;color:var(--ink)}
+@keyframes barGrow{from{width:0}}
+.patteaser{margin-top:10px;padding:8px 10px;border-radius:14px;background:color-mix(in srgb,var(--vio) 7%,var(--card))}.patteaser .patrow{display:flex;gap:10px;align-items:flex-start}
+@media (prefers-reduced-motion:reduce){.patcard .patrow,.patstrip div,.patbars i::after{animation:none}}
+.pav{display:inline-grid;place-items:center;border-radius:50%;background:var(--c);color:#fff;font-weight:900;flex:none;box-shadow:0 4px 12px -5px var(--c)}
+.pbar{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 12px;padding:6px 12px 6px 6px;border-radius:99px;border:2px solid var(--line);background:var(--card);color:var(--ink);animation:sIn .35s ease both}
+.pbar b{flex:1;text-align:left;font-size:15px}.pbar .small{display:flex;align-items:center;gap:4px;font-weight:800}.pbar .small svg{width:14px;height:14px}
+.pbar:active{transform:scale(.98)}
+.plist{display:grid;gap:8px;margin:4px 0 8px}
+.pitem{display:flex;align-items:center;gap:12px;padding:10px;border-radius:16px;border:2px solid var(--line);background:var(--card);color:var(--ink);width:100%;animation:sIn .35s cubic-bezier(.2,.9,.3,1.2) both}
+.pitem[aria-pressed=true]{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 8%,var(--card))}
+.pcols{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.pcols button{width:38px;height:38px;border-radius:50%;background:var(--c);border:3px solid var(--card);box-shadow:0 0 0 2px var(--line);transition:transform .15s}
+.pcols button[aria-pressed=true]{box-shadow:0 0 0 3px var(--c);transform:scale(1.08)}
+.pfor{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:6px 10px 6px 6px;border-radius:99px;background:var(--soft);width:max-content;max-width:100%}
+.pen{overflow:visible}
+.pen .penknob{animation:penOut 3.6s cubic-bezier(.3,1.7,.5,1) infinite}
+.pen .penknob .penridge{animation:penTurn 3.6s cubic-bezier(.3,1.7,.5,1) infinite}
+.pen .penknob .pclick{opacity:0;animation:penTick 3.6s linear infinite}
+@keyframes penTurn{0%,8%{transform:translateX(0)}11%,19%{transform:translateX(3px)}22%,30%{transform:translateX(6px)}33%,41%{transform:translateX(9px)}44%,58%{transform:translateX(12px)}61%,69%{transform:translateX(9px)}72%,80%{transform:translateX(6px)}83%,91%{transform:translateX(3px)}94%,100%{transform:translateX(0)}}
+@keyframes penOut{0%,8%{transform:translateY(0)}11%,19%{transform:translateY(.8px)}22%,30%{transform:translateY(1.6px)}33%,41%{transform:translateY(2.4px)}44%,58%{transform:translateY(3.2px)}61%,69%{transform:translateY(2.4px)}72%,80%{transform:translateY(1.6px)}83%,91%{transform:translateY(.8px)}94%,100%{transform:translateY(0)}}
+@keyframes penTick{0%,9%,13%,20%,24%,31%,35%,42%,46%,59%,63%,70%,74%,81%,85%,92%,96%,100%{opacity:0}10%,21%,32%,43%,60%,71%,82%,93%{opacity:.9}}
+@media (prefers-reduced-motion:reduce){.pen .penknob,.pen .penknob .penridge,.pen .penknob .pclick{animation:none}}
 @keyframes spin{to{transform:rotate(360deg)}}
 .section-title{font-weight:900;color:var(--mute);font-size:13px;text-transform:uppercase;letter-spacing:.04em;margin:18px 0 8px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);top:max(14px,env(safe-area-inset-top));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:800;z-index:50;max-width:90%;text-align:center;animation:fade .2s}

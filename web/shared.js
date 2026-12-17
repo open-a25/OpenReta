@@ -297,7 +297,7 @@ function vialSVG(frac, size, cmp) {
 /* Pen (z. B. 80 Einheiten): Kartusche mit Flüssigkeit und aufsteigenden Blasen, der Stopfen wandert mit dem Verbrauch nach oben */
 function penSVG(frac, size, cmp) {
   frac = Math.min(Math.max(frac || 0, 0), 1);
-  const low = frac < .2, top = 26, bottom = 118, y = bottom - (bottom - top) * frac;
+  const low = frac < .2, top = 26, bottom = 118, y = top + (bottom - top) * frac;
   const uid2 = 'p' + size + '_' + Math.round(frac * 1000) + (cmp || '');
   const bubbles = frac > .08 ? [[44, 0, 2.6, 2.4], [52, .8, 2, 2.9], [58, 1.6, 2.8, 2.2], [48, 2.3, 1.8, 3.1], [55, 3, 2.3, 2.6]].map(([x, delay, r, dur]) => `<circle class="bub" cx="${x}" cy="${y - 4}" r="${r}" fill="#fff" style="--h:${-(y - top - 8)}px;--dx:${x % 2 ? 2 : -2}px;animation-delay:${delay}s;animation-duration:${dur}s"/>`).join('') : '';
   return `<svg class="vial pen" viewBox="0 0 100 200" style="width:${size}px;height:${size * 2}px;flex:none" role="img" aria-label="Pen zu ${Math.round(frac * 100)} Prozent gefüllt">
@@ -319,8 +319,12 @@ function penSVG(frac, size, cmp) {
     <rect x="38" y="134" width="24" height="16" rx="4" fill="#fff" fill-opacity=".92"/>
     <text x="50" y="146" text-anchor="middle" font-size="11" font-weight="900" fill="#3a3d58" font-family="Nunito,system-ui">${Math.round(frac * 100)}%</text>
     <rect x="33" y="160" width="34" height="4" rx="2" fill="#fff" fill-opacity=".25"/>
-    <rect x="31" y="174" width="38" height="22" rx="6" fill="url(#knob${uid2})"/>
-    ${[37, 43, 49, 55, 61].map(x => `<rect x="${x}" y="177" width="2.5" height="16" rx="1" fill="#000" fill-opacity=".18"/>`).join('')}
+    <g class="${size >= 40 ? 'penknob' : ''}">
+      <rect x="31" y="174" width="38" height="22" rx="6" fill="url(#knob${uid2})"/>
+      <clipPath id="kc${uid2}"><rect x="33" y="176" width="34" height="18" rx="4"/></clipPath>
+      <g clip-path="url(#kc${uid2})"><g class="penridge">${[19, 25, 31, 37, 43, 49, 55, 61, 67, 73, 79].map(x => `<rect x="${x}" y="177" width="2.5" height="16" rx="1" fill="#000" fill-opacity=".18"/>`).join('')}</g></g>
+      ${size >= 40 ? `<g class="pclick" stroke="var(--vio)" stroke-width="2.2" stroke-linecap="round"><path d="M24 179 l-5 -3 M23 185 h-6 M24 191 l-5 3"/><path d="M76 179 l5 -3 M77 185 h6 M76 191 l5 3"/></g>` : ''}
+    </g>
   </svg>`;
 }
 const isPen = v => v && v.type === 'pen';

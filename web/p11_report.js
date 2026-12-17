@@ -10,7 +10,7 @@ function saveB64(name, mime, b64) {
 }
 
 /* ---------- Cloud-Sicherung: Google Drive (Android) oder iCloud Drive (iPhone) ---------- */
-const backupJson = () => JSON.stringify({...D, session: null, _app: 'OpenReta', _saved: Date.now()});
+const backupJson = () => JSON.stringify({...fullData(), session: null, _app: 'OpenReta', _saved: Date.now()});
 const Backup = {
   supported: () => IS_APP && typeof AndroidApp.backupStatus === 'function',
   status() { try { return JSON.parse(AndroidApp.backupStatus()); } catch (e) { return {linked: false}; } },
@@ -51,7 +51,7 @@ function backupSheet() {
     <button class="btn ghost" data-close>Fertig</button>`);
   const link = $('#bkLink'); if (link) link.onclick = () => { window.__backupLinked = (ok, name) => { if (ok) { D.settings.bkLast = Date.now(); D.settings.bkHash = Backup.hash(); save(); toast(`Verbunden: ${name || w}`); Native.vibrate(40); } else toast('Nicht verbunden'); if (sheetOpen()) backupSheet(); }; AndroidApp.backupLink('OpenReta-Sicherung.json', backupJson()); };
   const now = $('#bkNow'); if (now) now.onclick = async () => { if (await Backup.write(true)) { toast('Gesichert'); backupSheet(); } };
-  const rs = $('#bkRestore'); if (rs) rs.onclick = () => confirmSheet('Daten aus der Cloud-Sicherung laden? Was nur auf diesem Handy ist und noch nicht gesichert wurde, wird ersetzt.', 'Laden', () => { window.__onFile = t => { if (!t) { toast('Sicherung nicht lesbar'); return; } try { D = normalize(JSON.parse(t)); D.settings.bkHash = Backup.hash(); save(); render(); toast('Wiederhergestellt'); } catch (e) { toast('Die Datei passt nicht.'); } }; AndroidApp.backupRead(); }, 'var(--fat)');
+  const rs = $('#bkRestore'); if (rs) rs.onclick = () => confirmSheet('Daten aus der Cloud-Sicherung laden? Was nur auf diesem Handy ist und noch nicht gesichert wurde, wird ersetzt.', 'Laden', () => { window.__onFile = t => { if (!t) { toast('Sicherung nicht lesbar'); return; } try { D = normalize(JSON.parse(t)); splitPersons(); reminderKey = ''; D.settings.bkHash = Backup.hash(); save(); render(); toast('Wiederhergestellt'); } catch (e) { toast('Die Datei passt nicht.'); } }; AndroidApp.backupRead(); }, 'var(--fat)');
   const off = $('#bkOff'); if (off) off.onclick = () => confirmSheet('Verbindung trennen? Die Datei in der Cloud bleibt erhalten, wird aber nicht mehr aktualisiert.', 'Trennen', () => { AndroidApp.backupUnlink(); toast('Getrennt'); });
   const imp = $('#bkImp'); if (imp) imp.onclick = importData;
 }
@@ -190,7 +190,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.13';
+const APP_VERSION = '1.14';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Kostenlos, ohne Werbung, von Nutzern für Nutzer.</p>

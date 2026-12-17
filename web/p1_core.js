@@ -86,7 +86,7 @@ const defaults = () => ({
   profile: null,
   settings: {half: 6, interval: 7, remind: true, remindHour: 9, apiKey: '', model: 'claude-sonnet-5-5', runsPerWeek: 2, runMinutes: 30, health: false, addSport: true},
   goals: {kcal: 2000, p: 140, c: 0, f: 0},
-  inj: [], vials: [], outs: [], weights: [], foods: [], favs: [], workouts: [], photos: [], checks: [], skips: [],
+  inj: [], vials: [], outs: [], weights: [], foods: [], favs: [], workouts: [], photos: [], checks: [], skips: [], people: [],
   train: {mode: 1, pick: ['ruecken', 'bizeps'], cdur: 60, dur: 60, days: 3, level: 0, equip: 0, dayIndex: 0, swaps: {}, warmup: 1, rir: 1, deloadEvery: 8, deloadDone: 0, deloadUntil: 0, deloadWeek: 0},
   calc: {vial: 10, water: 2, dose: 2},
   hc: {last: 0, seen: [], pushed: false},
@@ -100,26 +100,74 @@ function normalize(x) {
     if (x[k] === undefined) continue;
     d[k] = (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && x[k] && typeof x[k] === 'object') ? {...d[k], ...x[k]} : x[k];
   }
-  for (const k of ['inj', 'vials', 'outs', 'weights', 'foods', 'favs', 'workouts', 'photos', 'checks', 'skips']) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ['inj', 'vials', 'outs', 'weights', 'foods', 'favs', 'workouts', 'photos', 'checks', 'skips', 'people']) if (!Array.isArray(d[k])) d[k] = [];
+  if (d.settings.person && d.settings.person !== 'me' && !d.people.some(x => x.id === d.settings.person)) d.settings.person = 'me';
   for (const i of d.inj) { if (i.site) i.site = siteId(i.site); if (!i.id) i.id = uid(); }
   for (const k of ['inj', 'outs', 'weights', 'foods', 'workouts', 'checks', 'skips']) d[k].sort((a, b) => a.d - b.d);
   return d;
 }
+/* ---------- Mehrere Personen auf einem Gerät ----------
+   D zeigt immer nur die Daten der aktiven Person. Die Einträge der anderen liegen in HIDDEN und haben ein Feld p.
+   Gespeichert wird alles zusammen (fullData). Vials, Favoriten, Rechner und App-Einstellungen sind gemeinsam. */
+const PLISTS = ['inj', 'weights', 'foods', 'workouts', 'photos', 'checks', 'skips'];
+const PMAIN = ['profile', 'goals', 'train'];
+const PSET = ['interval', 'runsPerWeek', 'runMinutes', 'goalKmW', 'goalKmM', 'goalKmY', 'stepBase'];
+const PCOLS = ['#6166f5', '#16a896', '#f8832f', '#ec4c6a', '#9d5cf0', '#3d9cf0'];
+let HIDDEN = {};
+const pid = () => D.settings.person || 'me';
+const multiP = () => (D.people || []).length > 1;
+const personOf = id => (D.people || []).find(x => x.id === id);
+const pName = (id = pid()) => personOf(id)?.name || 'Person 1';
+const pColor = (id = pid()) => personOf(id)?.color || PCOLS[0];
+function splitPersons() {
+  HIDDEN = {};
+  const cur = pid();
+  for (const k of PLISTS) { const all = D[k] || []; HIDDEN[k] = all.filter(it => (it.p || 'me') !== cur); D[k] = all.filter(it => (it.p || 'me') === cur); }
+}
+function fullData() {
+  const cur = pid(), out = {...D};
+  for (const k of PLISTS) out[k] = [...(D[k] || []).map(it => { if (cur !== 'me') it.p = cur; return it; }), ...(HIDDEN[k] || [])].sort((a, b) => a.d - b.d);
+  return out;
+}
+const allInj = () => [...(D.inj || []), ...(HIDDEN.inj || [])];
+/* Daten einer anderen Person kurz ansehen (nur lesen), z.B. für Erinnerungen */
+function withPerson(id, fn) {
+  if (id === pid()) return fn();
+  const keepD = D, keepH = HIDDEN, x = personOf(id)?.main || {};
+  const v = {...D, settings: {...D.settings, ...(x.set || {}), person: id}, profile: x.profile || null, goals: x.goals || defaults().goals, train: x.train || defaults().train};
+  for (const k of PLISTS) v[k] = [...(D[k] || []), ...(HIDDEN[k] || [])].filter(it => (it.p || 'me') === id);
+  try { D = v; HIDDEN = {}; return fn(); } finally { D = keepD; HIDDEN = keepH; }
+}
+function setPerson(id) {
+  const cur = pid(); if (id === cur) return;
+  if (D.session) { toast('Erst das laufende Training beenden.'); return; }
+  const full = fullData(), people = full.people.map(x => ({...x}));
+  const me = people.find(x => x.id === cur), nx = people.find(x => x.id === id); if (!nx) return;
+  if (me) me.main = {profile: D.profile, goals: D.goals, train: D.train, set: Object.fromEntries(PSET.filter(k => D.settings[k] !== undefined).map(k => [k, D.settings[k]]))};
+  const m = nx.main || {}, d0 = defaults();
+  for (const k of PSET) delete full.settings[k];
+  full.settings = {...full.settings, ...(m.set || {}), person: id};
+  full.profile = m.profile || null; full.goals = m.goals || d0.goals; full.train = m.train || d0.train; full.session = null;
+  nx.main = null; full.people = people;
+  D = full; splitPersons();
+  reminderKey = ''; planCache = {}; customCache = {};
+}
 let D;
 try { D = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { D = defaults(); }
+splitPersons();
 let storageWarned = false;
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast('Speicher voll. Bitte Daten sichern und alte Fotos löschen.'); } }
+  try { localStorage.setItem(KEY, JSON.stringify(fullData())); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast('Speicher voll. Bitte Daten sichern und alte Fotos löschen.'); } }
   syncReminder(); syncExpReminder(); syncPhotoReminder();
   if (Cloud.ready) { clearTimeout(Cloud.timer); Cloud.timer = setTimeout(cloudFlush, 700); }
 }
 
 /* ---------- Online-Speicher (nur Web-App) ---------- */
 const LISTS = ['inj', 'vials', 'outs', 'weights', 'foods', 'favs', 'workouts', 'photos', 'checks', 'skips'];
-const MAINKEYS = ['v', 'profile', 'settings', 'goals', 'train', 'calc', 'hc', 'session'];
+const MAINKEYS = ['v', 'profile', 'settings', 'goals', 'train', 'calc', 'hc', 'session', 'people'];
 function cloudDocs() {
-  const docs = {main: JSON.stringify(Object.fromEntries(MAINKEYS.map(k => [k, D[k] ?? null])))};
-  for (const k of LISTS) for (const it of D[k] || []) { if (!it.id) it.id = uid(); docs[`${k}/${it.id}`] = JSON.stringify(it); }
+  const F = fullData(), docs = {main: JSON.stringify(Object.fromEntries(MAINKEYS.map(k => [k, F[k] ?? null])))};
+  for (const k of LISTS) for (const it of F[k] || []) { if (!it.id) it.id = uid(); docs[`${k}/${it.id}`] = JSON.stringify(it); }
   return docs;
 }
 const cloudRef = key => key === 'main' ? Cloud.db.doc(Cloud.base) : Cloud.db.doc(Cloud.base).collection(key.split('/')[0]).doc(key.split('/')[1]);
@@ -155,7 +203,7 @@ async function cloudInit() {
     for (const k of LISTS) { const s = await db.doc(Cloud.base).collection(k).get(); cached = cached || s.metadata.fromCache; lists[k] = s.docs.map(d => ({...d.data()})); }
     const hasCloud = main.exists || LISTS.some(k => lists[k].length);
     if (hasCloud) {
-      D = normalize({...(main.exists ? main.data() : {}), ...lists});
+      D = normalize({...(main.exists ? main.data() : {}), ...lists}); splitPersons();
       planCache = {}; customCache = {};
       Cloud.synced = cloudDocs();
     } else if (cached) {
@@ -166,7 +214,7 @@ async function cloudInit() {
     }
     clearTimeout(slow);
     Cloud.ready = true; Cloud.state = 'cloud';
-    try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify(fullData())); } catch (e) {}
     render();
     if (!hasCloud && D.profile) cloudFlush();
     if (!D.profile) startOnboarding();
@@ -190,7 +238,7 @@ const HC = {
   supported: () => IS_APP && typeof AndroidApp.healthStatus === 'function',
   status() { try { return JSON.parse(AndroidApp.healthStatus()); } catch (e) { return {available: false, granted: []}; } },
   call(fn, ...args) { const id = ++hcSeq; return new Promise(res => { hcWait[id] = res; try { AndroidApp[fn](id, ...args); } catch (e) { delete hcWait[id]; res({ok: false, msg: e.message}); } }); },
-  on: () => !!D.settings.health && HC.supported()
+  on: () => !!D.settings.health && HC.supported() && pid() === 'me'
 };
 const MEAL_HC = {'Frühstück': 1, 'Mittagessen': 2, 'Abendessen': 3, 'Snack': 4};
 const hcWeight = w => ({type: 'weight', id: w.id, t: w.d, kg: w.kg, bf: w.bf ?? null});
@@ -286,7 +334,7 @@ function burned(w) {
 /* Schritte aus Health: gezählt wird nur, was über den normalen Alltag hinausgeht (der steckt schon im Tagesziel)
    und nicht schon als Lauf oder Spaziergang eingetragen ist. Gehen kostet netto etwa 0,5 kcal pro kg und km. */
 const isWalk = w => w.kind === 'akt' && /spazier|wander|walk|hik|marche|randon|camin|senderi|ходьб|поход|步行|徒步|المشي/i.test(w.title || '');
-const stepsOf = ts => D.steps?.[dayKey(ts)] ?? null;
+const stepsOf = ts => pid() !== 'me' ? null : D.steps?.[dayKey(ts)] ?? null;
 const stepBase = () => D.settings.stepBase ?? 5000;
 const strideM = () => (D.profile?.height || 175) * (D.profile?.sex === 'w' ? .413 : .415) / 100;
 function stepInfo(ts) {
@@ -373,7 +421,7 @@ const vialFor = k => activeVials().find(v => cmpOf(v) === k) || null;
 const injFrom = (i, v) => i.parts ? i.parts.filter(p => p.vial === v.id).reduce((s, p) => s + p.mg, 0) : i.vial === v.id ? i.mg : 0;
 const UNIT = LANG === 'de' ? 'E' : 'U';
 const injUnits = i => i.parts ? i.parts.map(p => fmt(p.units)).join(' + ') : i.units ? fmt(i.units) : '';
-const vialOwn = v => D.inj.reduce((s, i) => s + injFrom(i, v), 0);
+const vialOwn = v => allInj().reduce((s, i) => s + injFrom(i, v), 0);
 const vialOuts = v => (D.outs || []).filter(o => o.vial === v.id);
 const vialUsed = v => vialOwn(v) + vialOuts(v).reduce((s, o) => s + o.mg, 0) + (v.adj || 0);
 const OUT_KINDS = {share: ['Für jemand anderen', 'users', 'var(--teal)'], waste: ['Verworfen', 'trash-2', 'var(--ora)'], other: ['Sonstiges', 'circle-minus', 'var(--mute)']};
@@ -384,7 +432,7 @@ const expText = n => n === null ? '' : n < 0 ? (n === -1 ? 'seit gestern abgelau
 function vialWeekly(v) {
   const since = Math.max(Date.now() - 28 * DAY, v.mixed || 0), days = Math.max((Date.now() - since) / DAY, 7);
   const own = D.inj.filter(i => i.d >= since).reduce((s, i) => s + injFrom(i, v), 0);
-  const others = vialOuts(v).filter(o => o.kind === 'share' && o.d >= since).reduce((s, o) => s + o.mg, 0);
+  const others = vialOuts(v).filter(o => o.kind === 'share' && o.d >= since).reduce((s, o) => s + o.mg, 0) + (HIDDEN.inj || []).filter(i => i.d >= since).reduce((s, i) => s + injFrom(i, v), 0);
   return {own: own / days * 7, others: others / days * 7, total: (own + others) / days * 7};
 }
 const vialLeft = v => Math.max(v.total - vialUsed(v), 0);
@@ -393,14 +441,20 @@ const conc = v => v.total / v.water;
 const nextSite = () => { const l = [...D.inj].reverse().find(i => i.d <= Date.now() + DAY && SITE_IDS.includes(i.site)); const i = l ? SITE_IDS.indexOf(l.site) : -1; return SITE_IDS[(i + 1) % SITE_IDS.length]; };
 let reminderKey = '';
 function syncReminder() {
-  const due = nextDue(), on = D.settings.remind && due;
-  const key = on ? `${due}` : 'off';
+  const ids = multiP() ? D.people.map(x => x.id) : [pid()];
+  const plan = ids.map((id, n) => withPerson(id, () => ({id, nid: id === 'me' ? 1 : 40 + n, due: nextDue(), l: lastInj(), pause: !!activePause()})));
+  const on = !!D.settings.remind;
+  const key = on ? plan.map(x => `${x.id}:${x.due}`).join(',') : 'off';
   if (key === reminderKey) return;
   reminderKey = key;
+  for (let n = 0; n < 8; n++) Native.cancel(40 + n);
   if (!on) { Native.cancel(1); return; }
-  const l = lastInj();
-  if (activePause() || !l) Native.schedule(1, due, 'Pause endet', 'Heute endet deine eingetragene Pause. Trag die nächste Injektion ein, wenn du weitermachst, oder verlängere die Pause.');
-  else Native.schedule(1, due, 'Injektion fällig', `Heute ist deine nächste Injektion dran. Zuletzt ${fmt(l.mg, 2)} mg, ${siteLabel(l.site) || 'Stelle frei'}.`);
+  for (const x of plan) {
+    if (!x.due) { Native.cancel(x.nid); continue; }
+    const who = multiP() ? `${pName(x.id)}: ` : '';
+    if (x.pause || !x.l) Native.schedule(x.nid, x.due, who + 'Pause endet', 'Heute endet deine eingetragene Pause. Trag die nächste Injektion ein, wenn du weitermachst, oder verlängere die Pause.');
+    else Native.schedule(x.nid, x.due, who + 'Injektion fällig', `Heute ist deine nächste Injektion dran. Zuletzt ${fmt(x.l.mg, 2)} mg, ${siteLabel(x.l.site) || 'Stelle frei'}.`);
+  }
 }
 /* Erinnerung an das Haltbarkeitsdatum des aktiven Vials: 2 Tage vorher und am Tag selbst */
 let expKey = '';

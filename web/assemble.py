@@ -4,7 +4,7 @@ ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 W=ROOT+'/web'; A=ROOT+'/assets/www'; V=ROOT+'/vendor'
 shutil.rmtree(A, ignore_errors=True); os.makedirs(A+'/lib'); os.makedirs(A+'/fonts')
 data=open(W+'/data.json').read()
-js='{\n'+open(W+'/p1_core.js').read().replace('__DATA__', data)+'\n'+open(W+'/shared.js').read()+'\n'+open(W+'/p2_views.js').read()+'\n'+open(W+'/p3_sheets.js').read()+'\n'+open(W+'/p5_extra.js').read()+'\n'+open(W+'/p6_run.js').read()+'\n'+open(W+'/p7_ai.js').read()+'\n'+open(W+'/p8_guide.js').read()+'\n'+open(W+'/p9_checkin.js').read()+'\n'+open(W+'/p10_calendar.js').read()+'\n'+open(W+'/p11_report.js').read()+'\n'+open(W+'/p4_main.js').read()+'\n}\n'
+js='{\n'+open(W+'/p1_core.js').read().replace('__DATA__', data)+'\n'+open(W+'/shared.js').read()+'\n'+open(W+'/p2_views.js').read()+'\n'+open(W+'/p3_sheets.js').read()+'\n'+open(W+'/p5_extra.js').read()+'\n'+open(W+'/p6_run.js').read()+'\n'+open(W+'/p7_ai.js').read()+'\n'+open(W+'/p8_guide.js').read()+'\n'+open(W+'/p9_checkin.js').read()+'\n'+open(W+'/p10_calendar.js').read()+'\n'+open(W+'/p11_report.js').read()+'\n'+open(W+'/p12_people.js').read()+'\n'+open(W+'/p4_main.js').read()+'\n}\n'
 open(A+'/app.js','w').write(js)
 import subprocess, glob as _g
 I=ROOT+'/i18n'

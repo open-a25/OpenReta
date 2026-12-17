@@ -98,6 +98,8 @@ function settingsSheet() {
     <button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="exportP" ${(D.photos || []).length ? '' : 'disabled'}>${ic('images')}Sichern mit Fotos</button>
     <button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="exportC">${ic('table')}Tabelle (CSV) exportieren</button>
     <button class="btn ghost" style="--c:var(--pro);margin-bottom:10px" id="wipe">${ic('trash-2')}Alle Daten löschen</button>
+    <div class="section-title">Personen</div>
+    <button class="btn ghost" style="--c:var(--ind);margin-bottom:10px" id="openPeople">${ic('users')}${multiP() ? fmtN('Personen ({n})', D.people.length) : 'Weitere Person hinzufügen'}</button>
     <button class="btn ghost" style="--c:var(--mute);margin-bottom:18px" id="openAbout">${ic('info')}Über OpenReta, Datenschutz, Lizenzen</button>
     <p class="small mute">Daten liegen nur in der App. Beim Deinstallieren sind sie weg, also ab und zu sichern (z. B. in ${IOS ? 'iCloud Drive' : 'Google Drive'}).</p>`,
   onSave: v => {
@@ -115,17 +117,17 @@ function settingsSheet() {
     if (b.id === 'hcSync') { b.disabled = true; const r = await hcSyncAll(); toast(r.ok ? `Nach ${HCN} übertragen (${r.msg} Einträge)` : `${HCN}: ` + r.msg); await hcPull(true); b.disabled = false; }
     if (b.id === 'hcOff') { D.settings.health = false; save(); $('#hcBox').innerHTML = hcBoxHtml(); icons(); }
   });
-  $('#exportJ').onclick = async () => { const ok = await Native.save(`OpenReta-Sicherung-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...D, session: null}, null, 1)); toast(ok ? 'Sicherung gespeichert' : 'Nicht gespeichert'); };
+  $('#exportJ').onclick = async () => { const ok = await Native.save(`OpenReta-Sicherung-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...fullData(), session: null}, null, 1)); toast(ok ? 'Sicherung gespeichert' : 'Nicht gespeichert'); };
   $('#importJ').onclick = importData;
   $('#exportC').onclick = exportCsv;
   $('#exportP').onclick = async () => {
     toast('Fotos werden gesammelt …');
     const photosData = {};
-    for (const p of D.photos || []) { let u = await Photos.get(p.id).catch(() => null); if (u && !u.startsWith('data:')) u = await fetch(u).then(r => r.blob()).then(blobToDataUrl).catch(() => null); if (u) photosData[p.id] = u; }
-    const ok = await Native.save(`OpenReta-Sicherung-mit-Fotos-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...D, session: null, photosData}));
+    for (const p of fullData().photos || []) { let u = await Photos.get(p.id).catch(() => null); if (u && !u.startsWith('data:')) u = await fetch(u).then(r => r.blob()).then(blobToDataUrl).catch(() => null); if (u) photosData[p.id] = u; }
+    const ok = await Native.save(`OpenReta-Sicherung-mit-Fotos-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...fullData(), session: null, photosData}));
     toast(ok ? 'Sicherung mit Fotos gespeichert' : 'Nicht gespeichert');
   };
-  $('#wipe').onclick = () => confirmSheet('Alle Daten löschen? Das kann nicht rückgängig gemacht werden.', 'Alles löschen', () => { for (const p of D.photos || []) Photos.del(p.id); Native.cancel(1); Native.cancel(2); D = defaults(); reminderKey = ''; commit(); onboarding(); });
+  $('#wipe').onclick = () => confirmSheet('Alle Daten löschen? Das kann nicht rückgängig gemacht werden.', 'Alles löschen', () => { for (const p of fullData().photos || []) Photos.del(p.id); Native.cancel(1); Native.cancel(2); for (let n = 0; n < 8; n++) Native.cancel(40 + n); D = defaults(); splitPersons(); reminderKey = ''; commit(); onboarding(); });
   const og = $('#openGuide'); if (og) og.onclick = () => guideSheet();
   const oa = $('#openApi'); if (oa) oa.onclick = () => apiSheet();
   const ot = $('#openTour'); if (ot) ot.onclick = () => tourSheet(0);
@@ -140,7 +142,7 @@ async function importData() {
   if (!x || typeof x !== 'object' || !('inj' in x || 'weights' in x || 'foods' in x)) { toast('Das ist keine Sicherung dieser App.'); return; }
   confirmSheet(`Sicherung laden? Die aktuellen Daten werden ersetzt (${(x.inj || []).length} Injektionen, ${(x.weights || []).length} Messungen, ${(x.foods || []).length} Mahlzeiten${x.photosData ? `, ${Object.keys(x.photosData).length} Fotos` : ''}).`, 'Laden', async () => {
     const pd = x.photosData; delete x.photosData;
-    D = normalize(x); D.session = null; reminderKey = ''; planCache = {}; customCache = {};
+    D = normalize(x); splitPersons(); D.session = null; reminderKey = ''; planCache = {}; customCache = {};
     if (pd) { for (const [id, url] of Object.entries(pd)) { try { const extra = await Photos.save(id, url); const meta = (D.photos || []).find(p => p.id === id); if (meta) { delete meta.asset; Object.assign(meta, extra || {}); } photoCache[id] = Promise.resolve(url); } catch (e) {} } }
     D.photos = (D.photos || []).filter(p => !pd || pd[p.id] || true);
     commit(); toast('Sicherung geladen');
@@ -186,7 +188,7 @@ function injSheet(item, draft) {
   const oldRest = () => item || !vialOf ? null : D.vials.filter(o => o !== vialOf && !o.active && cmpOf(o) === cmp && vialLeft(o) > .005 && (o.finished || 0) > Date.now() - 60 * DAY && (o.mixed || 0) <= (vialOf.mixed || 0)).sort((x, y) => (y.finished || 0) - (x.finished || 0))[0] || null;
   const curMg = () => num($('#f_mg').value) || 0;
   const draftNow = () => ({d: readField(fields[0]) || Date.now(), mg: curMg(), site: $('#sites').dataset.sel || '', note: $('#f_note').value.trim(), cmp});
-  formSheet({title: item ? 'Injektion ändern' : 'Injektion eintragen', fields, top: `${cmpChips(cmp, 'icmp')}<div id="splitBox"></div><p class="small mute" id="unitsHint" style="margin-top:-6px"></p>`,
+  formSheet({title: item ? 'Injektion ändern' : 'Injektion eintragen', fields, top: `${multiP() ? `<div class="pfor">${pAvatar(pid(), 24)}<span>${fmtN('Für {n}', `<b>${esc(pName())}</b>`)}</span></div>` : ''}${cmpChips(cmp, 'icmp')}<div id="splitBox"></div><p class="small mute" id="unitsHint" style="margin-top:-6px"></p>`,
     onSave: x => {
       if (!x.mg || x.mg <= 0) { toast('Bitte eine Dosis eintragen.'); return false; }
       const site = $('#sites').dataset.sel || '';
@@ -221,7 +223,7 @@ function injSheet(item, draft) {
       key = 'split';
       html = card(key, 'var(--teal)', 'split', `<div class="row" style="gap:10px;margin-bottom:8px">{ICON}<div style="flex:1"><b>Auf zwei Vials aufgeteilt</b><div class="small mute">${fmtN('Eine Injektion mit {n} mg', fmt(mg, 2))}</div></div><button type="button" class="iconbtn" id="splitOff" aria-label="Nicht aufteilen" style="width:36px;height:36px">${ic('x')}</button></div>
         ${row(split.from, a, `1. ${fmtN('Altes {n}', contName(split.from))}`, 60)}<div class="sarrow">${ic('arrow-down')}</div>${row(split.to, b, `2. ${fmtN('Neues {n}', contName(split.to))}`, 160)}
-        <p class="small mute" style="margin:8px 2px 0">Die Einheiten sind getrennt gerechnet, weil die Mischung in beiden Vials verschieden sein kann.</p>`);
+        <p class="small mute" style="margin:8px 2px 0">Die Einheiten sind getrennt gerechnet, weil die Mischung in beiden Vials verschieden sein kann.</p>${[[split.from, a], [split.to, b]].map(([v, m]) => syrNote(m / conc(v) * 100)).filter(Boolean).map(t => `<p class="small" style="margin:6px 2px 0;color:var(--ora);font-weight:800">${esc(t)}</p>`).join('')}`);
       h.textContent = '';
     } else if (vialOf && !noA && avail(vialOf) > .005 && mg - avail(vialOf) > .005) {
       key = 'A';
@@ -236,7 +238,7 @@ function injSheet(item, draft) {
           <div class="sbtns"><button type="button" class="btn" style="--c:var(--teal)" id="splitB" data-v="${o.id}">${ic('split')}Rest zuerst</button><button type="button" class="btn ghost" style="--c:var(--mute)" id="emptyB" data-v="${o.id}">Ist leer</button></div>`);
       }
       if (!vialOf) h.textContent = fmtN('Kein aktives {n}-Vial. Leg eins an, dann zieht die App jede Dosis ab und zeigt die Einheiten.', CMPS[cmp].s);
-      else h.textContent = `${fmt(mg / conc(vialOf) * 100)} Einheiten auf der U-100-Spritze (${fmt(mg / conc(vialOf), 3)} ml). Im Vial danach ${fmt(Math.max(avail(vialOf) - mg, 0), 2)} mg.`;
+      else h.textContent = `${fmt(mg / conc(vialOf) * 100)} Einheiten auf der U-100-Spritze (${fmt(mg / conc(vialOf), 3)} ml). Im Vial danach ${fmt(Math.max(avail(vialOf) - mg, 0), 2)} mg.${syrNote(mg / conc(vialOf) * 100) ? ' ' + syrNote(mg / conc(vialOf) * 100) : ''}`;
     }
     if (key !== shown || key === 'split') { box.innerHTML = html; icons(); }
     shown = key;

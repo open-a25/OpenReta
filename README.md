@@ -5,6 +5,10 @@ No account, no server, no ads, no tracking. Everything stays on your device.
 
 🇩🇪 [Deutsche Version weiter unten](#deutsch)
 
+[![Support OpenReta on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/A5X32CL8GO)
+
+OpenReta is and stays free. If it helps you, you can buy me a coffee. Completely voluntary, there are no extra features for supporters.
+
 > ⚠️ **Not medical advice.** OpenReta is a diary app. It is not a medical device and gives no dose recommendations. Values like "amount in the body" or calories are estimates from simple models, not measurements. Retatrutide is not an approved drug. For adults (18+) only. Talk to a doctor.
 
 ## Get the app
@@ -86,6 +90,10 @@ Third-party: Lucide icons (ISC), Nunito font (SIL OFL 1.1), ZXing (Apache 2.0), 
 
 **Kostenloser Open-Source-Tracker für Injektionen, Ernährung, Training und Körper. Vom Nutzer für Nutzer.**
 Kein Konto, kein Server, keine Werbung, kein Tracking. Alles bleibt auf deinem Gerät.
+
+[![OpenReta auf Ko-fi unterstützen](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/A5X32CL8GO)
+
+OpenReta ist und bleibt kostenlos. Wenn dir die App hilft, kannst du mir einen Kaffee ausgeben. Ganz freiwillig, Unterstützer bekommen keine Extra-Funktionen.
 
 > ⚠️ **Keine medizinische Beratung.** OpenReta ist ein Tagebuch, kein Medizinprodukt, und gibt keine Dosisempfehlungen. Werte wie „Menge im Körper“ oder Kalorien sind Schätzungen. Retatrutide ist nicht zugelassen. Nur für Erwachsene ab 18. Sprich mit einer Ärztin oder einem Arzt.
 

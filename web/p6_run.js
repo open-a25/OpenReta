@@ -321,7 +321,7 @@ function runSummary() {
 function runDetail(w) {
   const r = w.r || [], sp = w.sp || [], fast = sp.length ? Math.min(...sp.map(s => s[0])) : null, b5 = best5k(r);
   sheet(`<h2 class="sh">${w.tread ? 'Laufband' : 'Lauf'}</h2><p class="mute" style="margin-top:-6px">${fdate(w.d)}, ${ftime(w.d)}</p>
-    ${runStatsHtml([['Distanz', `${fmt(w.km, 2)} km`], ['Zeit', durStr(w.sec || w.min * 60)], ['Ø Tempo', w.km ? paceStr((w.sec || w.min * 60) / w.km) + ' /km' : '–'], ['Kalorien', `${fmt(burned(w), 0)} kcal`, 'var(--ora)'], ['Höhenmeter', `↑ ${fmt(w.gain || 0, 0)}  ↓ ${fmt(w.loss || 0, 0)} m`], ['Schnellster km', fast ? paceStr(fast) : '–']])}
+    ${runStatsHtml([['Distanz', `${fmt(w.km, 2)} km`], ['Zeit', durStr(w.sec || w.min * 60)], ['Ø Tempo', w.km ? paceStr((w.sec || w.min * 60) / w.km) + ' /km' : '–'], ['Kalorien', `${fmt(burned(w), 0)} kcal`, 'var(--ora)'], ['Höhenmeter', `↑ ${fmt(w.gain || 0, 0)} m  ↓ ${fmt(w.loss || 0, 0)} m`], ['Schnellster km', fast ? paceStr(fast) : '–']])}
     ${b5 ? `<p style="margin:10px 0 0">${chip(`Schnellste 5 km in diesem Lauf: ${durStr(b5)}`, 'trophy', 'var(--carb)')}</p>` : ''}
     ${w.tot && w.sec && w.tot - w.sec > 30 ? `<p class="small mute" style="margin:8px 0 0">${fmtN('Gesamtzeit mit Pausen: {n}', durStr(w.tot))}</p>` : ''}
     ${r.length > 1 ? routeBox(r) : ''}
@@ -358,7 +358,7 @@ function runRecords(runs) {
 function runWeeks() {
   const wk = weekStart(Date.now()), weeks = Array.from({length: 8}, (_, i) => { const s = wk - (7 - i) * 7 * DAY; return {s, km: D.workouts.filter(w => w.kind === 'lauf' && w.d >= s && w.d < s + 7 * DAY).reduce((a, w) => a + (w.km || 0), 0)}; });
   const max = Math.max(...weeks.map(w => w.km), 1);
-  return `<div style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;align-items:end;height:84px;margin-top:12px">${weeks.map((w, i) => `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end"><span class="small num" style="font-size:10px;font-weight:900;color:var(--mute)">${w.km ? fmt(w.km, w.km < 10 ? 1 : 0) : ''}</span><div style="width:100%;max-width:24px;border-radius:7px;background:${i === 7 ? 'var(--teal)' : 'color-mix(in srgb,var(--teal) 45%,transparent)'};height:${Math.max(w.km / max * 52, w.km ? 5 : 2)}px"></div><span class="small mute" style="font-size:10px">${i === 7 ? 'jetzt' : 'KW' + kw(w.s)}</span></div>`).join('')}</div>`;
+  return `<div style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;align-items:end;height:84px;margin-top:12px">${weeks.map((w, i) => `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end"><span class="small num" style="font-size:10px;font-weight:900;color:var(--mute)">${w.km ? fmt(toU(w.km, 'km'), w.km < 10 ? 1 : 0) : ''}</span><div style="width:100%;max-width:24px;border-radius:7px;background:${i === 7 ? 'var(--teal)' : 'color-mix(in srgb,var(--teal) 45%,transparent)'};height:${Math.max(w.km / max * 52, w.km ? 5 : 2)}px"></div><span class="small mute" style="font-size:10px">${i === 7 ? 'jetzt' : 'KW' + kw(w.s)}</span></div>`).join('')}</div>`;
 }
 const kw = ts => { const d = new Date(ts); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); const w1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - w1) / DAY - 3 + (w1.getDay() + 6) % 7) / 7); };
 
@@ -379,19 +379,19 @@ function runBuckets(per) {
 function runOverview() {
   const per = U.runPer || 'w', bs = runBuckets(per), cur = bs[bs.length - 1], max = Math.max(...bs.map(b => b.km), 1);
   const title = {w: 'Diese Woche', m: 'Dieser Monat', y: 'Dieses Jahr'}[per];
-  const tiles = [[fmt(cur.km, 1), 'km'], [String(cur.n), 'Läufe'], [durStr(cur.sec), 'Zeit'], [cur.km > .2 ? paceStr(cur.sec / cur.km) : '–:–', 'Ø /km']];
+  const tiles = [[fmt(toU(cur.km, 'km'), 1), uName('km')], [String(cur.n), 'Läufe'], [durStr(cur.sec), 'Zeit'], [cur.km > .2 ? paceStr(cur.sec / toU(cur.km, 'km')) : '–:–', 'Ø /' + uName('km')]];
   return `<section class="card">${head('Übersicht', 'chart-column', 'var(--ind)')}
     <div class="seg" id="runPer" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px">${[['w', 'Woche'], ['m', 'Monat'], ['y', 'Jahr']].map(([k, l]) => `<button data-runper="${k}" aria-pressed="${k === per}">${l}</button>`).join('')}</div>
     <div class="small mute" style="font-weight:900;margin-bottom:6px">${title}</div>
     <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">${tiles.map(t => `<div style="background:var(--soft);border-radius:12px;padding:8px 4px;text-align:center"><b class="num" style="font-size:18px">${t[0]}</b><div class="small mute">${t[1]}</div></div>`).join('')}</div>
     <div class="small mute" style="margin-top:6px">${fmtN('{n} Höhenmeter', fmt(cur.gain, 0))}, ${fmtN('{n} kcal', fmt(cur.kcal, 0))}</div>
-    <div style="display:grid;grid-template-columns:repeat(${bs.length},minmax(0,1fr));gap:5px;align-items:end;height:96px;margin-top:12px">${bs.map((b, i) => `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end"><span class="small num" style="font-size:10px;font-weight:800">${b.km ? fmt(b.km, b.km < 10 ? 1 : 0) : ''}</span><div style="width:100%;max-width:26px;border-radius:7px 7px 3px 3px;background:${i === bs.length - 1 ? 'var(--teal)' : 'color-mix(in srgb,var(--teal) 40%,transparent)'};height:${Math.max(b.km / max * 64, b.km ? 4 : 2)}px;transition:height .4s"></div><span class="small mute" style="font-size:10px;white-space:nowrap">${b.l}</span></div>`).join('')}</div>
+    <div style="display:grid;grid-template-columns:repeat(${bs.length},minmax(0,1fr));gap:5px;align-items:end;height:96px;margin-top:12px">${bs.map((b, i) => `<div style="display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end"><span class="small num" style="font-size:10px;font-weight:800">${b.km ? fmt(toU(b.km, 'km'), b.km < 10 ? 1 : 0) : ''}</span><div style="width:100%;max-width:26px;border-radius:7px 7px 3px 3px;background:${i === bs.length - 1 ? 'var(--teal)' : 'color-mix(in srgb,var(--teal) 40%,transparent)'};height:${Math.max(b.km / max * 64, b.km ? 4 : 2)}px;transition:height .4s"></div><span class="small mute" style="font-size:10px;white-space:nowrap">${b.l}</span></div>`).join('')}</div>
   </section>`;
 }
 function runGoals() {
   const s = D.settings, g = [['w', 'Woche', s.goalKmW, weekStart(Date.now())], ['m', 'Monat', s.goalKmM, monthStart(Date.now())], ['y', 'Jahr', s.goalKmY, yearStart(Date.now())]].filter(x => x[2] > 0);
   const runs = runsAll();
-  const rows = g.map(([k, l, goal, from]) => { const km = sum(runs.filter(r => r.d >= from), 'km'), p = Math.min(km / goal, 1); return `<div style="margin:10px 0"><div class="row between"><b>${l}</b><span class="num small"><b>${fmt(km, 1)}</b> ${fmtN('von {n} km', fmt(goal, 0))}${p >= 1 ? ` ${ic('circle-check', 'var(--teal)')}` : ''}</span></div>${bar(p, p >= 1 ? 'var(--teal)' : 'var(--ind)')}</div>`; }).join('');
+  const rows = g.map(([k, l, goal, from]) => { const km = sum(runs.filter(r => r.d >= from), 'km'), p = Math.min(km / goal, 1); return `<div style="margin:10px 0"><div class="row between"><b>${l}</b><span class="num small"><b>${fmt(toU(km, 'km'), 1)}</b> <span data-nounit>${fmtN('von {n}', fmt(toU(goal, 'km'), 0))} ${uName('km')}</span>${p >= 1 ? ` ${ic('circle-check', 'var(--teal)')}` : ''}</span></div>${bar(p, p >= 1 ? 'var(--teal)' : 'var(--ind)')}</div>`; }).join('');
   return `<section class="card">${head('Laufziele', 'target', 'var(--teal)', `<button class="chip preset" style="--c:var(--teal)" id="runGoalsEdit">${ic('pencil')}${g.length ? 'Ändern' : 'Festlegen'}</button>`)}
     ${rows || '<p class="small mute" style="margin:0">Leg eigene Ziele in Kilometern fest, z. B. 15 km pro Woche oder 500 km im Jahr. Die App zeigt dir, wie weit du bist.</p>'}</section>`;
 }

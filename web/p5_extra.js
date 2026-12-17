@@ -266,7 +266,7 @@ function compareSheet(pose, bId) {
 /* ---------- Training feiner: Aufwärmen und leichtere Woche ---------- */
 function warmupSets(id, work) {
   const e = DATA.ex[id]; if (!e || !e.co || e.bw || !work) return [];
-  const step = perHand(e) ? 1 : 2.5, r = x => Math.max(Math.round(x / step) * step, step);
+  const step = wStep(e), r = x => Math.max(Math.round(x / step) * step, step);
   return [[.5, 10], [.75, 5]].map(([f, reps]) => ({w: r(work * f), r: reps})).filter((s, i, a) => s.w < work && (i === 0 || s.w > a[i - 1].w));
 }
 /* Leichtere Woche: nach 6 Trainingswochen mit Krafttraining (einstellbar) eine Woche mit weniger Sätzen und etwas weniger Gewicht */
@@ -285,7 +285,7 @@ function deloadState() {
 }
 
 const deloadSets = n => Math.max(n - 1, 2);
-const deloadW = (id, w) => { const e = DATA.ex[id], step = perHand(e) ? 1 : 2.5; return Math.max(Math.round(w * .9 / step) * step, step); };
+const deloadW = (id, w) => { const e = DATA.ex[id], step = wStep(e); return Math.max(Math.round(w * .9 / step) * step, step); };
 function deloadBanner() {
   const st = deloadState(); if (!st.on) return '';
   return `<section class="card" style="border-color:color-mix(in srgb,var(--teal) 50%,var(--line))">${head('Leichtere Woche', 'battery-charging', 'var(--teal)')}

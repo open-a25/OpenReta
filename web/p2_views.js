@@ -37,11 +37,12 @@ function levelCurve(pastDays, futDays, k) {
 }
 /* Wirkstoffkurve: ein Wirkstoff als Fläche, mehrere als farbige Linien mit Legende */
 function levelChart(past, fut, h) {
-  const ks = usedCmps(), now = Date.now();
+  const ks = curveCmps(), now = Date.now();
+  if (!ks.length && usedCmps().length) return `<p class="small mute" style="margin:6px 0">${fmtN('Für {n} gibt es keine verlässliche Halbwertszeit, deshalb keine Kurve. Injektionen, Vial und Einheiten werden trotzdem erfasst.', usedCmps().map(k => CMPS[k].s).join(', '))}</p>`;
   if (ks.length <= 1) return lineChart(levelCurve(past, fut, ks[0]), cmpCol(ks[0] || 'reta'), {h, now});
   return multiChart(ks.map(k => ({pts: levelCurve(past, fut, k), col: CMPS[k].c})), {h, now});
 }
-const levelBig = (size = 'big') => { const ks = usedCmps(), now = Date.now(); return ks.length <= 1 ? `<div class="${size}">${fmt(level(now), 2)}<small>mg</small></div>` : `<div class="cmplv">${ks.map(k => `<div style="color:${CMPS[k].c}"><b>${fmt(level(now, k), 2)}</b><small>mg ${CMPS[k].s}</small></div>`).join('')}</div>`; };
+const levelBig = (size = 'big') => { const ks = curveCmps(), now = Date.now(); if (!ks.length && usedCmps().length) return `<div class="${size}">–</div>`; return ks.length <= 1 ? `<div class="${size}">${fmt(level(now), 2)}<small>mg</small></div>` : `<div class="cmplv">${ks.map(k => `<div style="color:${CMPS[k].c}"><b>${fmt(level(now, k), 2)}</b><small>mg ${CMPS[k].s}</small></div>`).join('')}</div>`; };
 const todayFoods = (off = 0) => { const s = dayStart(Date.now()) + off * DAY; return D.foods.filter(f => f.d >= s && f.d < s + DAY); };
 
 function home() {
@@ -96,7 +97,7 @@ function home() {
     </div>
   </section>
   <div class="two" style="margin-bottom:16px">
-    <section class="card" data-tab="body" role="button" tabindex="0">${head('Körper', 'scale', 'var(--teal)')}${w ? `<div class="big">${fmt(w.kg)}<small>kg</small></div><div class="small" style="color:${w.kg <= f.kg ? 'var(--teal)' : 'var(--ora)'};font-weight:900">${w.kg - f.kg > 0 ? '+' : ''}${fmt(w.kg - f.kg)} kg seit Start</div>${bmiOf(w.kg) ? `<div class="small" style="font-weight:800"><span class="mute">BMI</span> ${fmt(bmiOf(w.kg), 1)} <span style="color:${bmiCat(bmiOf(w.kg))[1]}">${bmiCat(bmiOf(w.kg))[0]}</span></div>` : ''}${(() => { const r = weeklyRate(); return r ? `<div class="small" style="font-weight:800;color:${r.kg < 0 && Math.abs(r.pct) > 1 ? 'var(--ora)' : 'var(--mute)'}">${r.kg > 0 ? '+' : '−'}${fmt(Math.abs(r.kg), 2)} kg pro Woche</div>` : lastBfEntry() ? `<div class="small mute">Körperfett ${fmt(lastBfEntry().bf)} %</div>` : ''; })()}` : '<div class="small mute">Noch keine Messung</div>'}</section>
+    <section class="card" data-tab="body" role="button" tabindex="0">${head('Körper', 'scale', 'var(--teal)')}${w ? `<div class="big">${fmt(toU(w.kg, 'kg'))}<small data-nounit>${uName('kg')}</small></div><div class="small" style="color:${w.kg <= f.kg ? 'var(--teal)' : 'var(--ora)'};font-weight:900">${w.kg - f.kg > 0 ? '+' : ''}${fmt(w.kg - f.kg)} kg seit Start</div>${bmiOf(w.kg) ? `<div class="small" style="font-weight:800"><span class="mute">BMI</span> ${fmt(bmiOf(w.kg), 1)} <span style="color:${bmiCat(bmiOf(w.kg))[1]}">${bmiCat(bmiOf(w.kg))[0]}</span></div>` : ''}${(() => { const r = weeklyRate(); return r ? `<div class="small" style="font-weight:800;color:${r.kg < 0 && Math.abs(r.pct) > 1 ? 'var(--ora)' : 'var(--mute)'}">${r.kg > 0 ? '+' : '−'}${fmt(Math.abs(r.kg), 2)} kg pro Woche</div>` : lastBfEntry() ? `<div class="small mute">Körperfett ${fmt(lastBfEntry().bf)} %</div>` : ''; })()}` : '<div class="small mute">Noch keine Messung</div>'}</section>
     <section class="card" data-tab="train" role="button" tabindex="0">${head('Training', 'dumbbell', 'var(--vio)')}<div class="small" style="font-weight:900;color:var(--ora)">${ic('flame')} ${fmt(burnedDay(), 0)} kcal heute verbrannt</div>${stepsOf(Date.now()) != null ? `<div class="small mute">${ic('footprints')} ${fmt(stepsOf(Date.now()), 0)} Schritte</div>` : ''}<div class="small mute">Diese Woche ${fmt(burnedWeek(), 0)} kcal</div><div style="font-size:24px;font-weight:900">${kraft}/${D.train.days} <span class="small mute">Kraft</span></div><div style="font-size:24px;font-weight:900">${lauf}/${D.settings.runsPerWeek} <span class="small mute">Läufe</span></div></section>
   </div>
   <section class="card">
@@ -126,7 +127,7 @@ function inj() {
     vialCard = `<section class="card">
     ${head(isPen(v) ? 'Aktiver Pen' : 'Aktives Vial', isPen(v) ? 'syringe' : 'test-tubes', 'var(--vio)', `<button class="chip preset" style="--c:var(--vio)" id="vialList">${ic('history')}Verlauf</button>`)}
     <div class="vsel">${activeVials().map(x => `<button data-vsel="${x.id}" aria-pressed="${x.id === v.id}" style="--c:${CMPS[cmpOf(x)].c}">${contSVG(x, vialLeft(x) / x.total, 15)}<b>${CMPS[cmpOf(x)].s}</b></button>`).join('')}${activeVials().length < CMP_KEYS.length ? `<button id="addCmp" class="vadd" aria-label="Weiteren Wirkstoff hinzufügen">${ic('plus')}</button>` : ''}</div>
-    ${activeVials().length > 1 ? `<div class="gbox" style="--c:var(--ora)">${ic('triangle-alert')}<span>Zwei Wirkstoffe gleichzeitig: Beide wirken über GLP-1, Nebenwirkungen können sich verstärken. Dazu gibt es keine Studien. <br><button class="chip preset" style="--c:var(--ora);margin-top:6px" id="comboInfo">${ic("book-open")}Mehr dazu</button></span></div>` : ''}
+    ${incCount() > 1 ? `<div class="gbox" style="--c:var(--ora)">${ic('triangle-alert')}<span>Zwei Wirkstoffe gleichzeitig: Beide wirken über GLP-1, Nebenwirkungen können sich verstärken. Dazu gibt es keine Studien. <br><button class="chip preset" style="--c:var(--ora);margin-top:6px" id="comboInfo">${ic("book-open")}Mehr dazu</button></span></div>` : ''}
     <div class="row" style="gap:18px;align-items:center">
       <div style="color:var(--ink)">${contSVG(v, frac, 82)}</div>
       <div class="col" style="gap:6px">
@@ -151,7 +152,6 @@ function inj() {
   return `<h2>Injektion</h2>${top}${siteCard}${vialCard}
   <section class="card">
     ${head('Reta-Rechner', 'calculator', 'var(--vio)', `<button class="chip preset" style="--c:var(--teal)" id="guideBtn">${ic('graduation-cap')}Anleitung</button>`)}
-    <div class="row" style="gap:8px;margin-bottom:10px">${[10, 20].map(m => `<button class="btn ${c.vial === m ? '' : 'ghost'}" style="--c:var(--vio);padding:10px" data-vial="${m}">${m} mg</button>`).join('')}</div>
     <label class="f" for="cvial">Wirkstoff im Vial <span class="row" style="gap:6px"><input id="cvial" type="text" inputmode="decimal" value="${fmt(c.vial, 2)}"><span class="small mute">mg</span></span></label>
     <label class="f">BAC-Wasser <span class="row" style="gap:6px"><button class="round" data-water="-0.5" aria-label="Weniger Wasser">${ic('minus')}</button><b class="num">${fmt(c.water)} ml</b><button class="round" data-water="0.5" aria-label="Mehr Wasser">${ic('plus')}</button></span></label>
     <label class="f" for="cdose">Deine Dosis <span class="row" style="gap:6px"><input id="cdose" type="text" inputmode="decimal" value="${fmt(c.dose, 3)}"><span class="small mute">mg</span></span></label>
@@ -343,7 +343,7 @@ function body() {
   return `<h2>Körper</h2>
   <section class="card">
     <div class="row between" style="align-items:flex-start">
-      <div><div class="small mute">Aktuell</div><div class="big">${fmt(w.kg)}<small>kg</small></div><div class="small mute">${fdate(w.d)}</div></div>
+      <div><div class="small mute">Aktuell</div><div class="big">${fmt(toU(w.kg, 'kg'))}<small data-nounit>${uName('kg')}</small></div><div class="small mute">${fdate(w.d)}</div></div>
       <div style="text-align:right"><div class="small mute">Seit Start</div><div style="font-size:22px;font-weight:900;color:${w.kg <= f.kg ? 'var(--teal)' : 'var(--ora)'}">${w.kg - f.kg > 0 ? '+' : ''}${fmt(w.kg - f.kg)} kg</div>${goal ? `<div class="small mute">${w.kg > goal ? `Noch ${fmt(w.kg - goal)} kg bis Ziel` : 'Ziel erreicht'}</div>` : ''}</div>
     </div>
     ${goal && f.kg > goal ? `<div style="margin-top:10px">${bar((f.kg - w.kg) / (f.kg - goal), 'var(--teal)')}<div class="row between small mute" style="margin-top:4px"><span>${fmt(f.kg)} kg</span><span>Ziel ${fmt(goal)} kg</span></div></div>` : ''}
@@ -404,7 +404,7 @@ function sessionView() {
     <div class="chips" style="margin-top:8px"><button class="chip preset" style="--c:var(--vio)" data-ex="${e.id}">${ic('circle-play')}So geht's</button>${alternatives(e.id).length ? `<button class="chip preset" style="--c:var(--ind)" data-swap="${ei}">${ic('arrow-left-right')}Tauschen</button>` : ''}${e.sets.some(x => x.done) ? '' : `<button class="chip preset" style="--c:var(--ora)" data-busy="${ei}">${ic('user-x')}Besetzt</button>`}</div>
     <div class="small" style="margin-top:8px;color:var(--mute)">${ic('lightbulb', 'var(--carb)')} ${esc(e.hint)}</div>
     ${D.train.warmup && warmupSets(e.id, e.sets[0]?.w).length ? `<div class="small" style="margin-top:6px;color:var(--ora);font-weight:800">${ic('flame', 'var(--ora)')} Aufwärmen: ${warmupSets(e.id, e.sets[0].w).map(w => `${w.r} × ${fmt(w.w)} kg`).join(', dann ')}</div>` : ''}
-    ${e.sets.map((st, si) => `<div class="set ${st.done ? 'done' : ''} ${D.train.rir ? 'rir' : ''}"><span class="n">${si + 1}</span><input aria-label="Gewicht in kg" inputmode="decimal" value="${fmt(st.w, 2)}" data-w="${ei}-${si}"><input aria-label="Wiederholungen" inputmode="numeric" value="${st.r}" data-r="${ei}-${si}">${D.train.rir ? `<input aria-label="Wiederholungen übrig" inputmode="numeric" placeholder="–" value="${st.rir ?? ''}" data-rir="${ei}-${si}">` : ''}<button class="ck" data-ck="${ei}-${si}" aria-label="Satz abhaken">${ic('check')}</button></div>`).join('')}
+    ${e.sets.map((st, si) => `<div class="set ${st.done ? 'done' : ''} ${D.train.rir ? 'rir' : ''}"><span class="n">${si + 1}</span><input aria-label="${IMP() ? 'lb' : 'kg'}" inputmode="decimal" value="${fmt(toU(st.w, 'kg'), IMP() ? 1 : 2)}" data-w="${ei}-${si}"><input aria-label="Wiederholungen" inputmode="numeric" value="${st.r}" data-r="${ei}-${si}">${D.train.rir ? `<input aria-label="Wiederholungen übrig" inputmode="numeric" placeholder="–" value="${st.rir ?? ''}" data-rir="${ei}-${si}">` : ''}<button class="ck" data-ck="${ei}-${si}" aria-label="Satz abhaken">${ic('check')}</button></div>`).join('')}
     <div class="set ${D.train.rir ? 'rir' : ''} small mute" style="margin-top:2px;text-align:center"><span></span><span>${perHand(ex) ? 'kg/Hand' : 'kg'}</span><span>Wdh.</span>${D.train.rir ? '<span>übrig</span>' : ''}<span></span></div>
     <div class="row" style="gap:8px;margin-top:6px"><button class="chip preset" style="--c:var(--teal)" data-addset="${ei}">${ic('plus')}Satz</button>${e.sets.length > 1 ? `<button class="chip preset" style="--c:var(--mute)" data-delset="${ei}">${ic('minus')}Satz</button>` : ''}</div>
   </section>`; }).join('')}

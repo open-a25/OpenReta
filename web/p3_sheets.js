@@ -21,7 +21,8 @@ const fieldHtml = f => {
   if (f.type === 'text' || f.type === 'password') return `<label class="f" for="${id}">${f.l}<input id="${id}" class="wide" type="${f.type}" ${f.type === 'password' ? 'autocomplete="off" autocapitalize="off" spellcheck="false"' : ''} value="${esc(f.v ?? '')}" placeholder="${esc(f.ph ?? '')}"></label>`;
   if (f.type === 'toggle') return `<label class="f" for="${id}">${f.l}<input id="${id}" type="checkbox" class="sw" ${f.v ? 'checked' : ''}></label>`;
   if (f.type === 'html') return f.html;
-  return `<label class="f" for="${id}">${f.l}<span class="row" style="gap:6px"><input id="${id}" type="text" inputmode="decimal" value="${f.v == null ? '' : esc(String(f.v).replace('.', DEC))}" placeholder="${esc(f.ph ?? '')}">${f.u ? `<span class="small mute" style="min-width:22px">${f.u}</span>` : ''}</span></label>`;
+  const cv = f.u && UCONV[f.u] && IMP(), v = cv && f.v != null && f.v !== '' ? Math.round(toU(+f.v, f.u) * 10) / 10 : f.v;
+  return `<label class="f" for="${id}">${f.l}<span class="row" style="gap:6px"><input id="${id}" type="text" inputmode="decimal" value="${v == null ? '' : esc(String(v).replace('.', DEC))}" placeholder="${esc(f.ph ?? '')}">${f.u ? `<span class="small mute" style="min-width:22px" data-nounit>${cv ? uName(f.u) : f.u}</span>` : ''}</span></label>`;
 };
 const readField = f => {
   if (f.type === 'html') return undefined;
@@ -29,7 +30,8 @@ const readField = f => {
   if (f.type === 'toggle') return el.checked;
   if (['text', 'password', 'select'].includes(f.type)) return el.value.trim();
   if (f.type === 'datetime' || f.type === 'date') { const t = f.type === 'date' ? new Date(el.value + 'T12:00').getTime() : new Date(el.value).getTime(); return isNaN(t) ? Date.now() : t; }
-  return num(el.value);
+  const v = num(el.value);
+  return f.u && UCONV[f.u] && IMP() && v ? fromU(v, f.u) : v;
 };
 function formSheet({title, fields, onSave, col = 'var(--ind)', extra = '', onDelete, saveLabel = 'Speichern', top = ''}) {
   sheet(`<h2 class="sh">${title}</h2>${top}${fields.map(fieldHtml).join('')}${extra}<button class="btn" style="--c:${col}" id="saveF">${ic('check')}${saveLabel}</button>${onDelete ? `<button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="delF">${ic('trash-2')}Löschen</button>` : ''}`);
@@ -43,8 +45,14 @@ const LANGS = [['de', 'Deutsch', '🇩🇪'], ['en', 'English', '🇬🇧'], ['f
 const AVAILABLE_LANGS = window.__LANGS || ['de'];
 const langChosen = () => { try { return !!localStorage.getItem('openreta.lang'); } catch (e) { return true; } };
 function setLang(code) { try { localStorage.setItem('openreta.lang', code); } catch (e) {} if (code !== LANG) { save(); location.reload(); return true; } return false; }
+const unitGuess = () => { try { return localStorage.getItem(UNITS_KEY) || (/^en-(US|LR|MM)/i.test(navigator.language || '') ? 'imp' : 'met'); } catch (e) { return 'met'; } };
+function setUnits(u) { D.settings.units = u; try { localStorage.setItem(UNITS_KEY, u); } catch (e) {} save(); unitWatch(); }
+const unitPick = () => { const u = D.settings.units || unitGuess(); return `<div class="small mute" style="font-weight:900;margin:0 0 6px;text-align:center">Maßeinheiten</div><div class="upick" role="group" aria-label="Maßeinheiten">${[['met', 'Metrisch', 'kg, cm, km'], ['imp', 'Imperial', 'lb, in, mi']].map(([k, l, d]) => `<button type="button" data-units="${k}" aria-pressed="${u === k}" data-nounit><b>${l}</b><small>${d}</small></button>`).join('')}</div>`; };
+document.addEventListener('click', e => { const b = e.target.closest('[data-units]'); if (!b) return; setUnits(b.dataset.units); document.querySelectorAll('[data-units]').forEach(x => x.setAttribute('aria-pressed', x.dataset.units === b.dataset.units)); Native.vibrate(12); if ($('#obSave')) onboarding(); else if (!sheetOpen()) render(); });
 function langSheet(then) {
-  sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div><h2 class="sh" style="text-align:center;margin:10px 0 12px">Sprache wählen</h2>
+  if (!D.settings.units) { D.settings.units = unitGuess(); try { localStorage.setItem(UNITS_KEY, D.settings.units); } catch (e) {} }
+  sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div><h2 class="sh" style="text-align:center;margin:10px 0 12px">Sprache und Einheiten</h2>
+    ${unitPick()}<div class="small mute" style="font-weight:900;margin:14px 0 6px;text-align:center">Sprache</div>
     <div class="langs">${LANGS.filter(l => AVAILABLE_LANGS.includes(l[0])).map(l => `<button data-lang="${l[0]}" aria-pressed="${l[0] === LANG}"><span>${l[2]}</span><b>${l[1]}</b></button>`).join('')}</div>`, {lock: !!then});
   document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { if (!setLang(b.dataset.lang)) { closeSheet(); if (then) then(); } });
 }
@@ -52,13 +60,15 @@ const startOnboarding = () => langChosen() ? onboarding() : langSheet(onboarding
 function onboarding() {
   sheet(`<div style="display:flex;justify-content:center;margin-top:4px">${logoSVG(84)}</div><h2 class="sh" style="text-align:center;margin-bottom:0">Willkommen bei OpenReta</h2><p class="small mute" style="text-align:center;margin:2px 0 10px">Spritzen, Essen, Training und Körper an einem Ort</p>
   <p class="mute" style="margin-top:-6px">Ein paar Angaben, damit Ziele, Startgewichte und Pulszonen zu dir passen. Alles bleibt auf deinem Handy.</p>
-  ${[{id: 'nm', l: 'Vorname (optional)', type: 'text', ph: 'Wie soll die App dich nennen?'}, {id: 'by', l: 'Geburtsjahr', ph: 'z. B. 1994'}, {id: 'sex', l: 'Geschlecht', type: 'select', v: 'm', options: [['m', 'Männlich'], ['w', 'Weiblich']]}, {id: 'h', l: 'Größe', u: 'cm', ph: '180'}, {id: 'kg', l: 'Gewicht heute', u: 'kg', ph: '90'}, {id: 'bf', l: 'Körperfett (optional)', u: '%'}, {id: 'mu', l: 'Muskelmasse (optional)', u: 'kg'}, {id: 'goal', l: 'Zielgewicht (optional)', u: 'kg'}].map(fieldHtml).join('')}
+  ${unitPick()}<div style="height:12px"></div>
+  ${[{id: 'nm', l: 'Vorname (optional)', type: 'text', ph: 'Wie soll die App dich nennen?'}, {id: 'by', l: 'Geburtsjahr', ph: 'z. B. 1994'}, {id: 'sex', l: 'Geschlecht', type: 'select', v: 'm', options: [['m', 'Männlich'], ['w', 'Weiblich']]}, {id: 'h', l: 'Größe', u: 'cm', ph: IMP() ? '70' : '180'}, {id: 'kg', l: 'Gewicht heute', u: 'kg', ph: IMP() ? '200' : '90'}, {id: 'bf', l: 'Körperfett (optional)', u: '%'}, {id: 'mu', l: 'Muskelmasse (optional)', u: 'kg'}, {id: 'goal', l: 'Zielgewicht (optional)', u: 'kg'}].map(fieldHtml).join('')}
   <button class="btn" id="obSave">${ic('check')}Los geht's</button>
+  <button class="btn ghost" style="margin-top:10px;--c:var(--mute)" id="obSkip">${ic('skip-forward')}Überspringen, später eintragen</button>
   <button class="btn ghost" style="margin-top:10px" id="obImport">${ic('upload')}Aus Sicherung laden</button>
   <p class="small mute">Die App macht keine Dosisempfehlungen. Werte wie Wirkstoff im Körper sind Schätzungen.</p>`, {lock: true});
   $('#obSave').onclick = () => {
-    const by = num($('#f_by').value), sex = $('#f_sex').value, h = num($('#f_h').value), kg = num($('#f_kg').value), bf = num($('#f_bf').value), goal = num($('#f_goal').value), mu = num($('#f_mu').value), nm = $('#f_nm').value.trim().slice(0, 30);
-    if (!kg) { toast('Bitte dein Gewicht eintragen.'); return; }
+    const by = num($('#f_by').value), sex = $('#f_sex').value, h = fromU(num($('#f_h').value), 'cm'), kg = fromU(num($('#f_kg').value), 'kg'), bf = num($('#f_bf').value), goal = fromU(num($('#f_goal').value), 'kg'), mu = fromU(num($('#f_mu').value), 'kg'), nm = $('#f_nm').value.trim().slice(0, 30);
+    if (!kg) { toast('Bitte dein Gewicht eintragen oder auf „Überspringen“ tippen.'); return; }
     D.profile = {name: nm || undefined, birthYear: by || 0, sex, height: h || 0, goalKg: goal || 0};
     D.weights.push({id: uid(), d: Date.now(), kg, bf: bf || undefined, mu: mu || undefined});
     const sg = suggestGoals(kg, h, age(), sex); D.goals.kcal = sg.kcal; D.goals.p = sg.p;
@@ -68,6 +78,13 @@ function onboarding() {
     setTimeout(() => consentSheet(welcomeChoice), 350);
   };
   $('#obImport').onclick = importData;
+  /* Ohne Angaben starten: nur die Bestätigung (18+, keine Beratung) bleibt Pflicht */
+  $('#obSkip').onclick = () => {
+    D.profile = {name: $('#f_nm').value.trim().slice(0, 30) || undefined, birthYear: 0, sex: $('#f_sex').value || 'm', height: 0, goalKg: 0, skipped: 1};
+    D.settings.ciAsked = dayKey(Date.now());
+    closeSheet(); commit(); Native.askNotify();
+    setTimeout(() => consentSheet(welcomeChoice), 350);
+  };
 }
 
 /* Einstellungen */
@@ -75,7 +92,7 @@ function settingsSheet() {
   const p = D.profile || {}, s = D.settings, g = D.goals;
   const fields = [
     {type: 'html', html: `<button class="gstart" id="openGuide" style="margin-bottom:6px"><span class="stepico" style="--c:var(--teal);width:46px;height:46px">${ic('graduation-cap')}</span><div><b>Anfänger-Guide</b><span>Mischen, Spritzen, erste Wochen, Warnzeichen</span></div>${ic('chevron-right')}</button><button class="gstart" id="openTour" style="margin-bottom:6px"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('map')}</span><div><b>App-Tour</b><span>In 6 Karten durch alle Bereiche</span></div>${ic('chevron-right')}</button><button class="gstart" id="openBackup" style="margin-bottom:6px;--teal:#3d9cf0"><span class="stepico" style="--c:var(--fat);width:46px;height:46px">${ic('cloud')}</span><div><b>Cloud-Sicherung</b><span>${Backup.supported() ? (Backup.status().linked ? 'Automatisch aktiv' : `Mit ${Backup.where()} verbinden`) : 'Sichern und wiederherstellen'}</span></div>${ic('chevron-right')}</button><button class="gstart" id="openReport" style="margin-bottom:6px;--teal:#6166f5"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('file-heart')}</span><div><b>Bericht (PDF)</b><span>Spritzen, Gewicht und Befinden zum Mitnehmen</span></div>${ic('chevron-right')}</button>`},
-    {type: 'html', html: `<button class="gstart" id="openLang" style="margin-bottom:6px;--teal:#9d5cf0"><span class="stepico" style="--c:var(--vio);width:46px;height:46px">${ic('languages')}</span><div><b>Sprache</b><span>${LANGS.find(l => l[0] === LANG)?.[2] || ''} ${LANGS.find(l => l[0] === LANG)?.[1] || ''}</span></div>${ic('chevron-right')}</button>`},
+    {type: 'html', html: `<button class="gstart" id="openLang" style="margin-bottom:6px;--teal:#9d5cf0"><span class="stepico" style="--c:var(--vio);width:46px;height:46px">${ic('languages')}</span><div><b>Sprache und Einheiten</b><span>${LANGS.find(l => l[0] === LANG)?.[2] || ''} ${LANGS.find(l => l[0] === LANG)?.[1] || ''}, ${IMP() ? 'Imperial' : 'Metrisch'}</span></div>${ic('chevron-right')}</button>`},
     {type: 'html', html: '<div class="section-title">Profil</div>'},
     {id: 'nm', l: 'Vorname', type: 'text', v: p.name || ''}, {id: 'by', l: 'Geburtsjahr', v: p.birthYear || ''}, {id: 'sex', l: 'Geschlecht', type: 'select', v: p.sex || 'm', options: [['m', 'Männlich'], ['w', 'Weiblich']]},
     {id: 'h', l: 'Größe', u: 'cm', v: p.height || ''}, {id: 'goal', l: 'Zielgewicht', u: 'kg', v: p.goalKg || ''},
@@ -83,7 +100,7 @@ function settingsSheet() {
     {id: 'kcal', l: 'Kalorien', u: 'kcal', v: g.kcal}, {id: 'addSport', l: 'Sportkalorien aufs Ziel rechnen', type: 'toggle', v: D.settings.addSport}, {id: 'stepsKcal', l: 'Schritte aus Health mitzählen', type: 'toggle', v: D.settings.stepsKcal !== false}, {id: 'stepBase', l: 'Alltagsschritte ohne Extra-Kalorien', u: 'Schritte', v: stepBase()}, {id: 'checkin', l: 'Tägliches Check-in beim Öffnen', type: 'toggle', v: D.settings.checkin !== false}, {id: 'photoRemind', l: 'Monatsfoto-Erinnerung', type: 'toggle', v: D.settings.photoRemind !== false}, {id: 'p', l: 'Eiweiß', u: 'g', v: g.p}, {id: 'c', l: 'Kohlenhydrate (0 = auto)', u: 'g', v: g.c}, {id: 'f', l: 'Fett (0 = auto)', u: 'g', v: g.f},
     {type: 'html', html: `<button class="btn ghost" style="--c:var(--ora);margin-bottom:10px" id="goalSuggest">${ic('wand-sparkles')}Vorschlag berechnen</button>`},
     {type: 'html', html: '<div class="section-title">Injektion</div>'},
-    {id: 'half', l: multiCmp() || usedCmps()[0] !== 'reta' && usedCmps().length ? 'Halbwertszeit Reta' : 'Halbwertszeit', u: 'Tage', v: s.half}, ...['tirz', 'sema'].filter(k => usedCmps().includes(k)).map(k => ({id: 'half_' + k, l: fmtN('Halbwertszeit {n}', CMPS[k].s), u: 'Tage', v: cmpHalf(k)})), {id: 'interval', l: 'Abstand', u: 'Tage', v: s.interval},
+    {id: 'half', l: multiCmp() || usedCmps()[0] !== 'reta' && usedCmps().length ? 'Halbwertszeit Reta' : 'Halbwertszeit', u: 'Tage', v: s.half}, ...usedCmps().filter(k => k !== 'reta').map(k => ({id: 'half_' + k, l: fmtN('Halbwertszeit {n}', CMPS[k].s), u: 'Tage', v: cmpHalf(k) || '', ph: CMPS[k].short ? 'kurz, keine Kurve' : 'unbekannt'})), {id: 'interval', l: 'Abstand', u: 'Tage', v: s.interval},
     ...(IS_APP ? [{id: 'remind', l: 'Erinnerung', type: 'toggle', v: s.remind}, {id: 'hour', l: 'Uhrzeit der Erinnerung', type: 'select', v: s.remindHour, options: Array.from({length: 18}, (_, i) => [i + 5, `${pad2(i + 5)}:00 Uhr`])}] : [{type: 'html', html: '<p class="small mute">Erinnerungen als Mitteilung gibt es nur in den Apps fürs Handy.</p>'}]),
     {type: 'html', html: '<div class="section-title">Laufen</div>'},
     {id: 'runs', l: 'Läufe pro Woche', v: s.runsPerWeek}, {id: 'rmin', l: 'Minuten pro Lauf', u: 'min', v: s.runMinutes},
@@ -105,7 +122,7 @@ function settingsSheet() {
   onSave: v => {
     D.profile = {...(D.profile || {}), name: (v.nm || '').slice(0, 30) || undefined, birthYear: v.by || 0, sex: v.sex, height: v.h || 0, goalKg: v.goal || 0};
     Object.assign(D.goals, {kcal: v.kcal || 2000, p: v.p || 0, c: v.c || 0, f: v.f || 0});
-    for (const k of ['tirz', 'sema']) if (v['half_' + k]) D.settings['half_' + k] = v['half_' + k];
+    for (const k of usedCmps()) if (k !== 'reta' && v['half_' + k] !== undefined) { if (v['half_' + k]) D.settings['half_' + k] = v['half_' + k]; else delete D.settings['half_' + k]; }
     Object.assign(D.settings, {half: v.half || 6, interval: Math.max(Math.round(v.interval || 7), 1), remind: v.remind ?? D.settings.remind, remindHour: v.hour != null && v.hour !== '' ? +v.hour : D.settings.remindHour, addSport: !!v.addSport, stepsKcal: !!v.stepsKcal, stepBase: v.stepBase != null && v.stepBase !== '' ? Math.max(0, Math.round(v.stepBase)) : 5000, checkin: !!v.checkin, photoRemind: !!v.photoRemind, updCheck: v.updCheck ?? D.settings.updCheck, runsPerWeek: Math.min(Math.max(Math.round(v.runs || 2), 1), 7), runMinutes: v.rmin || 30, apiKey: v.key ?? D.settings.apiKey, model: v.model || D.settings.model || 'claude-sonnet-5-5'});
     reminderKey = '';
     if (v.remind) Native.askNotify();
@@ -142,7 +159,7 @@ async function importData() {
   if (!x || typeof x !== 'object' || !('inj' in x || 'weights' in x || 'foods' in x)) { toast('Das ist keine Sicherung dieser App.'); return; }
   confirmSheet(`Sicherung laden? Die aktuellen Daten werden ersetzt (${(x.inj || []).length} Injektionen, ${(x.weights || []).length} Messungen, ${(x.foods || []).length} Mahlzeiten${x.photosData ? `, ${Object.keys(x.photosData).length} Fotos` : ''}).`, 'Laden', async () => {
     const pd = x.photosData; delete x.photosData;
-    D = normalize(x); splitPersons(); D.session = null; reminderKey = ''; planCache = {}; customCache = {};
+    D = normalize(x); splitPersons(); regCustomCmps(); D.session = null; reminderKey = ''; planCache = {}; customCache = {};
     if (pd) { for (const [id, url] of Object.entries(pd)) { try { const extra = await Photos.save(id, url); const meta = (D.photos || []).find(p => p.id === id); if (meta) { delete meta.asset; Object.assign(meta, extra || {}); } photoCache[id] = Promise.resolve(url); } catch (e) {} } }
     D.photos = (D.photos || []).filter(p => !pd || pd[p.id] || true);
     commit(); toast('Sicherung geladen');
@@ -254,7 +271,7 @@ function injSheet(item, draft) {
     upd();
   });
   $('#f_mg').addEventListener('input', upd); upd();
-  $('#icmp').onclick = e => { const b = e.target.closest('[data-cmp]'); if (!b) return; cmp = b.dataset.cmp; document.querySelectorAll('#icmp [data-cmp]').forEach(x => x.setAttribute('aria-pressed', x.dataset.cmp === cmp)); vialOf = item && cmpOf(item) === cmp ? byId(item.vial) : vialFor(cmp); split = null; noA = noB = false; if (!item) { const l = [...D.inj].reverse().find(i => cmpOf(i) === cmp); if (l) $('#f_mg').value = fmt(l.mg, 3); } upd(); };
+  $('#icmp').onclick = e => { if (e.target.closest('[data-cmpnew]')) { const d = draftNow(); customCmpSheet(k => injSheet(item, {...d, cmp: k})); return; } const b = e.target.closest('[data-cmp]'); if (!b) return; cmp = b.dataset.cmp; document.querySelectorAll('#icmp [data-cmp]').forEach(x => x.setAttribute('aria-pressed', x.dataset.cmp === cmp)); vialOf = item && cmpOf(item) === cmp ? byId(item.vial) : vialFor(cmp); split = null; noA = noB = false; if (!item) { const l = [...D.inj].reverse().find(i => cmpOf(i) === cmp); if (l) $('#f_mg').value = fmt(l.mg, 3); } upd(); };
   $('#sites').addEventListener('click', e => { const b = e.target.closest('[data-site]'); if (!b) return; const s = b.dataset.site; $('#sites').dataset.sel = s; $('#sites').innerHTML = siteMap(s, true); $('#siteSel').textContent = siteLabel(s); Native.vibrate(15); });
 }
 /* Dosis bewusst auslassen oder Pause eintragen */
@@ -290,14 +307,51 @@ function endPause() {
   const p = activePause(); if (!p) return;
   confirmSheet('Pause heute beenden?', 'Pause beenden', () => { p.until = Date.now(); commit(); toast('Pause beendet. Die nächste Injektion ist jetzt fällig.'); }, 'var(--ind)');
 }
-const cmpChips = (sel, id = 'cmpSel') => `<div class="small mute" style="font-weight:900;margin:2px 0 6px">Wirkstoff</div><div class="cchips" id="${id}">${CMP_KEYS.map(k => `<button type="button" data-cmp="${k}" aria-pressed="${k === sel}" style="--c:${CMPS[k].c}">${CMPS[k].s}</button>`).join('')}</div>`;
+/* Wirkstoff-Auswahl: kleine Vial-Gläser nach Gruppen, mit Suche und eigenen Peptiden */
+const cmpTile = (k, sel, i) => `<button type="button" class="ctile" data-cmp="${k}" aria-pressed="${k === sel}" aria-label="${esc(CMPS[k].n)}" style="--c:${CMPS[k].c};animation-delay:${Math.min(i, 24) * 22}ms" data-q="${esc((CMPS[k].n + ' ' + CMPS[k].s + ' ' + (CMPS[k].a || '')).toLowerCase())}"><span class="cv">${vialSVG(.62, 14, k)}</span><b>${esc(CMPS[k].s)}</b></button>`;
+function cmpPicker(sel) {
+  let i = 0;
+  return `<div class="cpick"><label class="csearch">${ic('search')}<input type="search" class="cmpq" placeholder="Peptid suchen, z. B. BPC oder Tesa" autocomplete="off" enterkeyhint="search" aria-label="Peptid suchen"></label>
+    ${CMP_CATS.map(([c, l]) => { const ks = CMP_KEYS.filter(k => CMPS[k].cat === c); if (!ks.length && c !== 'own') return ''; return `<div class="ccat"><div class="ccath">${l}</div><div class="cgrid">${ks.map(k => cmpTile(k, sel, i++)).join('')}${c === 'own' ? `<button type="button" class="ctile cnew" data-cmpnew="1" style="--c:var(--mute);animation-delay:${Math.min(i, 24) * 22}ms"><span class="cv cplus">${ic('plus')}</span><b>Eigenes</b></button>` : ''}</div></div>`; }).join('')}
+    <p class="small mute cnone" hidden>Nichts gefunden. Unter „Eigene“ kannst du es selbst anlegen.</p></div>`;
+}
+const cmpInfo = k => hasCurve(k) ? fmtN('Halbwertszeit etwa {n} Tage, die App zeichnet eine Spiegel-Kurve.', fmt(cmpHalf(k), 1)) : CMPS[k].short ? 'Wirkt nur Minuten bis Stunden: keine Spiegel-Kurve, aber Tagebuch, Vial-Menge und Einheiten.' : 'Keine verlässlichen Daten zur Halbwertszeit: keine Spiegel-Kurve. In den Einstellungen kannst du selbst eine eintragen.';
+/* Beim Eintragen nur die Wirkstoffe, die du nutzt, plus „Andere“ für die ganze Auswahl */
+const cmpChips = (sel, id = 'cmpSel') => { const ks = [...new Set([sel, ...usedCmps(), ...activeVials().map(cmpOf)])].filter(k => CMPS[k]); return `<div class="small mute" style="font-weight:900;margin:2px 0 6px">Wirkstoff</div><div class="cchips" id="${id}">${ks.map(k => `<button type="button" data-cmp="${k}" aria-pressed="${k === sel}" style="--c:${CMPS[k].c}">${esc(CMPS[k].s)}</button>`).join('')}<button type="button" data-cmpmore="1" class="cmore">${ic('search')}Andere</button></div>`; };
+document.addEventListener('click', e => {
+  const m = e.target.closest('[data-cmpmore]'); if (!m) return;
+  const box = m.closest('.cchips'), sel = box.querySelector('[aria-pressed=true]')?.dataset.cmp;
+  box.classList.remove('cchips'); box.innerHTML = cmpPicker(sel); icons(); box.querySelector('.cmpq')?.focus();
+});
+document.addEventListener('input', e => {
+  if (!e.target.classList?.contains('cmpq')) return;
+  const q = e.target.value.trim().toLowerCase().replace(/\s+/g, ' '), pk = e.target.closest('.cpick'); let any = 0;
+  pk.querySelectorAll('.ctile[data-cmp]').forEach(t => { const ok = !q || q.split(' ').every(w => t.dataset.q.includes(w)); t.hidden = !ok; if (ok) any++; });
+  pk.querySelectorAll('.ccat').forEach(c => { c.hidden = !c.querySelector('.ctile:not([hidden])'); });
+  pk.querySelector('.cnone').hidden = !!any;
+});
+const CUSTOM_COLS = ['#7c5cf0', '#d63f7a', '#e0752c', '#c79a1c', '#2e9e5b', '#0d9f8f', '#2a7fb8', '#5f7fa0'];
+function customCmpSheet(after) {
+  let col = CUSTOM_COLS.find(c => !(D.settings.cmps || []).some(x => x.c === c)) || CUSTOM_COLS[0];
+  formSheet({title: 'Eigenes Peptid', col: 'var(--vio)', saveLabel: 'Anlegen',
+    top: '<p class="small mute" style="margin-top:0">Für alles, was nicht in der Liste steht. Ohne Halbwertszeit zeichnet die App keine Kurve, erfasst aber Injektionen, Vial-Menge und Einheiten.</p>',
+    fields: [{id: 'nm', l: 'Name', type: 'text', ph: 'z. B. Retatrutide + Cagri'}, {id: 'half', l: 'Halbwertszeit (optional)', u: 'Tage', ph: 'unbekannt'}, {type: 'html', html: `<div class="section-title">Farbe</div><div class="pcols">${CUSTOM_COLS.map(c => `<button type="button" data-ccol="${c}" style="--c:${c}" aria-pressed="${c === col}" aria-label="${c}"></button>`).join('')}</div>`}],
+    onSave: v => {
+      const n = (v.nm || '').trim().slice(0, 30); if (!n) { toast('Bitte einen Namen eingeben.'); return false; }
+      const k = 'c_' + uid().slice(0, 6);
+      D.settings.cmps = [...(D.settings.cmps || []), {k, n, c: col, half: v.half > 0 ? v.half : 0}];
+      regCustomCmps();
+      if (after) setTimeout(() => after(k), 60);
+    }});
+  document.querySelectorAll('[data-ccol]').forEach(b => b.onclick = () => { col = b.dataset.ccol; document.querySelectorAll('[data-ccol]').forEach(y => y.setAttribute('aria-pressed', y.dataset.ccol === col)); });
+}
 function newVialSheet(addCmp, opt = {}) {
   let type = D.settings.lastCont === 'pen' ? 'pen' : 'vial';
   const act = activeVials().map(cmpOf);
   let cmp = opt.cmp || (addCmp ? (CMP_KEYS.find(k => !act.includes(k)) || 'reta') : cmpOf(activeVial() || D.inj[D.inj.length - 1]));
-  formSheet({title: 'Vial oder Pen anlegen', col: 'var(--vio)', fields: [{id: 'd', l: 'Gemischt am', type: 'date', v: Date.now()}, {id: 'mg', l: 'Wirkstoff', u: 'mg', v: D.calc.vial || 10}, {id: 'ml', l: 'BAC-Wasser', u: 'ml', v: D.calc.water || 2}, {id: 'units', l: 'Füllmenge', u: 'E', v: D.settings.penUnits || 80}, {id: 'exp', l: 'Haltbar bis', type: 'date', v: Date.now() + (D.settings.vialDays || 28) * DAY}, {type: 'html', html: `<p class="small mute" style="margin-top:-4px">Datum laut Packungsbeilage, Hersteller oder Apotheke eintragen. Vorgabe: ${D.settings.vialDays || 28} Tage nach dem Anmischen. Die App erinnert 2 Tage vorher und am Tag selbst.</p>`}],
-    top: `${opt.back ? `<div class="splitcard anim" style="--c:var(--teal);margin-bottom:12px"><div class="row" style="gap:10px"><span class="sico">${ic('split')}</span><div style="flex:1"><b>Neues Vial für den Rest</b><div class="small mute">Nach dem Speichern geht es mit deiner Injektion weiter.</div></div></div><button type="button" class="chip preset" style="--c:var(--mute);margin-top:8px" id="nvBack">${ic('arrow-left')}Zurück zur Injektion</button></div>` : ''}${cmpChips(cmp)}<div class="row" style="gap:12px;justify-content:center;margin-bottom:8px;color:var(--ink)" id="vtypes"></div><p class="small mute" id="cmpNote" style="margin-top:-4px"></p>
-      <div class="row" style="gap:8px;margin-bottom:10px">${[10, 20].map(m => `<button class="btn ghost" style="--c:var(--vio);padding:10px" data-vmg="${m}">${m} mg</button>`).join('')}</div>`,
+  const lastMg = k => D.settings.lastMg?.[k], lastMl = k => D.settings.lastMl?.[k];
+  formSheet({title: 'Vial oder Pen anlegen', col: 'var(--vio)', fields: [{id: 'd', l: 'Gemischt am', type: 'date', v: Date.now()}, {id: 'mg', l: 'Wirkstoff im Vial', u: 'mg', v: lastMg(cmp) ?? '', ph: 'z. B. 10, 30 oder 50'}, {id: 'ml', l: 'BAC-Wasser', u: 'ml', v: lastMl(cmp) ?? D.calc.water ?? 2}, {id: 'units', l: 'Füllmenge', u: 'E', v: D.settings.penUnits || 80}, {id: 'exp', l: 'Haltbar bis', type: 'date', v: Date.now() + (D.settings.vialDays || 28) * DAY}, {type: 'html', html: `<p class="small mute" style="margin-top:-4px">Datum laut Packungsbeilage, Hersteller oder Apotheke eintragen. Vorgabe: ${D.settings.vialDays || 28} Tage nach dem Anmischen. Die App erinnert 2 Tage vorher und am Tag selbst.</p>`}],
+    top: `${opt.back ? `<div class="splitcard anim" style="--c:var(--teal);margin-bottom:12px"><div class="row" style="gap:10px"><span class="sico">${ic('split')}</span><div style="flex:1"><b>Neues Vial für den Rest</b><div class="small mute">Nach dem Speichern geht es mit deiner Injektion weiter.</div></div></div><button type="button" class="chip preset" style="--c:var(--mute);margin-top:8px" id="nvBack">${ic('arrow-left')}Zurück zur Injektion</button></div>` : ''}<div class="small mute" style="font-weight:900;margin:2px 0 6px">Welches Peptid?</div><div id="cmpSel">${cmpPicker(cmp)}</div><div class="cinfo" id="cmpInfo"></div><div class="row" style="gap:12px;justify-content:center;margin:4px 0 8px;color:var(--ink)" id="vtypes"></div><p class="small mute" id="cmpNote" style="margin-top:-4px"></p>`,
     onSave: x => {
       const pen = type === 'pen', ml = pen ? (x.units || 0) / 100 : x.ml;
       if (!x.mg || !ml) { toast(pen ? 'Bitte Wirkstoff und Füllmenge eintragen.' : 'Bitte Wirkstoff und Wasser eintragen.'); return false; }
@@ -305,9 +359,10 @@ function newVialSheet(addCmp, opt = {}) {
       const id = uid(), others = activeVials().filter(o => cmpOf(o) !== cmp).length;
       D.vials.push({id, cmp: cmp === 'reta' ? undefined : cmp, type: pen ? 'pen' : undefined, mixed: x.d, total: x.mg, water: ml, adj: 0, active: true, exp: x.exp > x.d ? x.exp : undefined});
       U.vialSel = id;
-      if (others && !D.settings.comboSeen) { D.settings.comboSeen = 1; setTimeout(comboSheet, 300); }
+      if (CMPS[cmp].inc && incCount() > 1 && !D.settings.comboSeen) { D.settings.comboSeen = 1; setTimeout(comboSheet, 300); }
       if (x.exp > x.d) D.settings.vialDays = Math.max(1, Math.round((dayStart(x.exp) - dayStart(x.d)) / DAY));
-      D.settings.lastCont = type; if (pen) D.settings.penUnits = x.units; else { D.calc.vial = x.mg; D.calc.water = x.ml; }
+      D.settings.lastCont = type; if (pen) D.settings.penUnits = x.units; else { D.calc.vial = x.mg; D.calc.water = x.ml; D.settings.lastMl = {...(D.settings.lastMl || {}), [cmp]: x.ml}; }
+      D.settings.lastMg = {...(D.settings.lastMg || {}), [cmp]: x.mg};
       if (opt.after) setTimeout(() => opt.after(id), 60);
     }});
   const nb = $('#nvBack'); if (nb) nb.onclick = () => { closeSheet(); opt.back(); };
@@ -315,10 +370,14 @@ function newVialSheet(addCmp, opt = {}) {
   const setCmp = k => {
     cmp = k; document.querySelectorAll('#cmpSel [data-cmp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.cmp === k));
     const old = vialFor(k), other = activeVials().filter(o => cmpOf(o) !== k);
+    const ci = $('#cmpInfo'); if (ci) { ci.innerHTML = `${vialSVG(.62, 11, k)}<span><b>${esc(CMPS[k].n)}</b><br>${esc(cmpInfo(k))}</span>`; ci.style.setProperty('--c', CMPS[k].c); ci.classList.remove('pop'); void ci.offsetWidth; ci.classList.add('pop'); }
+    if (!mgTouched) { $('#f_mg').value = lastMg(k) != null ? fmt(lastMg(k), 2) : ''; if (lastMl(k) != null) $('#f_ml').value = fmt(lastMl(k), 2); }
     $('#cmpNote').textContent = old ? fmtN('Das bisherige aktive {n} wird damit abgeschlossen.', `${CMPS[k].s}-${isPen(old) ? 'Pen' : 'Vial'}`) : other.length ? 'Kommt als weiterer Wirkstoff neben dein aktives Vial. Beim Eintragen wählst du, woraus du spritzt.' : '';
     drawTypes(); setType(type);
   };
-  $('#cmpSel').onclick = e => { const b = e.target.closest('[data-cmp]'); if (b) setCmp(b.dataset.cmp); };
+  let mgTouched = false;
+  $('#cmpSel').onclick = e => { if (e.target.closest('[data-cmpnew]')) { customCmpSheet(k => newVialSheet(addCmp, {...opt, cmp: k})); return; } const b = e.target.closest('[data-cmp]'); if (b) { setCmp(b.dataset.cmp); Native.vibrate(12); } };
+  $('#f_mg').addEventListener('input', () => { mgTouched = true; });
   const setType = t => {
     type = t;
     document.querySelectorAll('[data-vtype]').forEach(b => b.setAttribute('aria-pressed', b.dataset.vtype === t));
@@ -327,7 +386,6 @@ function newVialSheet(addCmp, opt = {}) {
     const dl = $('#f_d').closest('label'); dl.firstChild.textContent = t === 'pen' ? 'Angebrochen am' : 'Gemischt am';
   };
   setCmp(cmp);
-  document.querySelectorAll('[data-vmg]').forEach(b => b.onclick = () => { $('#f_mg').value = b.dataset.vmg; });
   $('#f_d').addEventListener('change', () => { const t = new Date($('#f_d').value + 'T12:00').getTime(); if (!isNaN(t)) $('#f_exp').value = toDateInput(t + (D.settings.vialDays || 28) * DAY); });
 }
 function vialFixSheet() {

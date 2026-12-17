@@ -7,6 +7,48 @@ const DEC = (1.5).toLocaleString(LOC).replace(/\d/g, '');
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const fmt = (n, d = 1) => Number(n || 0).toLocaleString(LOC, {maximumFractionDigits: d, minimumFractionDigits: 0});
+/* ---------- Einheiten: metrisch oder imperial. Gespeichert wird immer metrisch, umgerechnet nur bei Anzeige und Eingabe. ---------- */
+const UNITS_KEY = 'openreta.units';
+const IMP = () => { try { const u = typeof D !== 'undefined' && D?.settings?.units; return (u || localStorage.getItem(UNITS_KEY)) === 'imp'; } catch (e) { return false; } };
+const UCONV = {kg: ['lb', 2.20462262], cm: ['in', 0.393700787], km: ['mi', 0.621371192], m: ['ft', 3.2808399], 'km/h': ['mph', 0.621371192]};
+const toU = (v, u) => IMP() && UCONV[u] && v != null && v !== '' ? v * UCONV[u][1] : v;
+const fromU = (v, u) => IMP() && UCONV[u] && v != null && v !== '' ? v / UCONV[u][1] : v;
+const uName = u => IMP() && UCONV[u] ? UCONV[u][0] : u;
+const fmtU = (v, u, d = 1) => `${fmt(toU(v, u), d)} ${uName(u)}`;
+/* Zahl im Format der Sprache lesen ("1.234,5" bzw. "1,234.5") */
+const parseLoc = t => { const g = DEC === ',' ? '.' : ','; return parseFloat(String(t).split(g).join('').replace(DEC, '.').replace(/[\u202f\u00a0 ]/g, '')); };
+const NUMRX = '(\\d{1,3}(?:[.,\\u202f\\u00a0]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)';
+const decOf = t => { const i = Math.max(t.lastIndexOf(DEC)); return i >= 0 && !(DEC === ',' ? /\.\d{3}$/ : /,\d{3}$/).test(t) ? t.length - i - 1 : 0; };
+const convNum = (t, u) => { const v = parseLoc(t); if (isNaN(v)) return t; const out = v * UCONV[u][1]; return fmt(out, u === 'm' ? 0 : Math.max(decOf(t), u === 'cm' || u === 'kg' ? (out < 20 ? 1 : 0) : 1)); };
+const paceConv = (m, s) => { let sec = Math.round((+m * 60 + +s) / UCONV.km[1]); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+const fToF = c => Math.round(parseLoc(c) * 9 / 5 + 32);
+/* Text umrechnen: Bereiche ("60 bis 80 kg"), Tempo ("5:30 min/km"), Zahl + Einheit, Temperaturen */
+function convText(t) {
+  if (!t || !/kg|cm|km|°C|\d m\b/.test(t)) return t;
+  t = t.replace(new RegExp(NUMRX + '(\\s*(?:bis|to|à|a|-|–)\\s*)' + NUMRX + '\\s?°C', 'g'), (_, a, mid, b) => `${fToF(a)}${mid}${fToF(b)} °F`);
+  t = t.replace(new RegExp(NUMRX + '\\s?°C', 'g'), (_, a) => `${fToF(a)} °F`);
+  t = t.replace(/(\d{1,2}):(\d{2})(\s*)(min\/km|\/km)/g, (_, m, s, sp, u) => `${paceConv(m, s)}${sp}${u.replace('km', 'mi')}`);
+  t = t.replace(new RegExp(NUMRX + '(\\s*(?:bis|to|à|a|-|–)\\s*)' + NUMRX + '(\\s?)(kg|cm|km)\\b', 'g'), (_, a, mid, b, sp, u) => `${convNum(a, u)}${mid}${convNum(b, u)}${sp}${UCONV[u][0]}`);
+  t = t.replace(new RegExp(NUMRX + '(\\s?)(km\\/h|kg|cm|km|m)(?![\\w/²³])', 'g'), (_, a, sp, u) => `${convNum(a, u)}${sp}${UCONV[u][0]}`);
+  t = t.replace(/\b(\d+) (Kilometer|kilometres?|kilometers?)\b/g, (_, a) => `${fmt(+a * UCONV.km[1], 1)} mi`);
+  return t;
+}
+/* Alles, was auf dem Bildschirm landet, im Imperial-Modus umrechnen (auch spätere Änderungen) */
+const UNIT_SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'OPTION']);
+function convNode(n) {
+  if (n.nodeType === 3) { const p = n.parentElement; if (!p || UNIT_SKIP.has(p.tagName) || p.closest('[data-nounit]')) return; const t = n.nodeValue, c = convText(t); if (c !== t) n.nodeValue = c; return; }
+  if (n.nodeType !== 1 || UNIT_SKIP.has(n.tagName)) return;
+  const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); const list = []; while (w.nextNode()) list.push(w.currentNode);
+  list.forEach(convNode);
+}
+let unitObs = null;
+function unitWatch() {
+  if (unitObs) { unitObs.disconnect(); unitObs = null; }
+  if (!IMP() || typeof MutationObserver === 'undefined') return;
+  convNode(document.body);
+  unitObs = new MutationObserver(ms => { unitObs.disconnect(); for (const m of ms) { if (m.type === 'characterData') convNode(m.target); else m.addedNodes.forEach(convNode); } unitObs.observe(document.body, {subtree: true, childList: true, characterData: true}); });
+  unitObs.observe(document.body, {subtree: true, childList: true, characterData: true});
+}
 const fdate = ts => new Date(ts).toLocaleDateString(LOC, {weekday: 'short', day: 'numeric', month: 'short'});
 const ftime = ts => new Date(ts).toLocaleTimeString(LOC, {hour: '2-digit', minute: '2-digit'});
 const ic = (n, c) => `<i data-lucide="${n}"${c ? ` style="color:${c}"` : ''}></i>`;
@@ -203,7 +245,7 @@ async function cloudInit() {
     for (const k of LISTS) { const s = await db.doc(Cloud.base).collection(k).get(); cached = cached || s.metadata.fromCache; lists[k] = s.docs.map(d => ({...d.data()})); }
     const hasCloud = main.exists || LISTS.some(k => lists[k].length);
     if (hasCloud) {
-      D = normalize({...(main.exists ? main.data() : {}), ...lists}); splitPersons();
+      D = normalize({...(main.exists ? main.data() : {}), ...lists}); splitPersons(); regCustomCmps();
       planCache = {}; customCache = {};
       Cloud.synced = cloudDocs();
     } else if (cached) {
@@ -226,6 +268,7 @@ async function cloudInit() {
 const U = {tab: 'home', sub: 'kraft', bodyMetric: 'kg', foodDay: 0, stream: null, scanTimer: null};
 const commit = () => { save(); render(); };
 function toast(t) {
+  if (IMP()) t = convText(t);
   const old = $('.toast'); if (old) old.remove();
   const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d);
   setTimeout(() => d.remove(), 2600);
@@ -372,15 +415,53 @@ function suggestGoals(kg, cm, a, sex) {
 /* ---------- Injektionen und Vial ---------- */
 const KA = 2;
 /* Wirkstoffe: Farbe, Kurzname, typische Halbwertszeit in Tagen */
-const CMPS = {reta: {n: 'Retatrutide', s: 'Reta', c: '#7c5cf0', g: ['#8f93ff', '#9d5cf0'], half: 6}, tirz: {n: 'Tirzepatid', s: 'Tirz', c: '#0d9f8f', g: ['#5eead4', '#14b8a6'], half: 5}, sema: {n: 'Semaglutid', s: 'Sema', c: '#0b8fd6', g: ['#7dd3fc', '#0ea5e9'], half: 7}};
+/* Wirkstoffe und Peptide. half = Halbwertszeit in Tagen, nur wo Studien sie verlässlich belegen.
+   Ohne half (oder kürzer als 1 Tag) gibt es keine Spiegel-Kurve, nur Tagebuch, Vial und Einheiten.
+   Quellen: Cagrilintide 159 bis 195 h (Enebo et al., Lancet 2021), CJC-1295 mit DAC 5,8 bis 8,1 Tage (Teichman et al., JCEM 2006). */
+const CMPS = {
+  reta: {n: 'Retatrutide', s: 'Reta', c: '#7c5cf0', g: ['#8f93ff', '#9d5cf0'], half: 6, cat: 'glp', inc: 1},
+  tirz: {n: 'Tirzepatid', s: 'Tirz', c: '#0d9f8f', g: ['#5eead4', '#14b8a6'], half: 5, cat: 'glp', inc: 1, a: 'mounjaro zepbound'},
+  sema: {n: 'Semaglutid', s: 'Sema', c: '#0b8fd6', g: ['#7dd3fc', '#0ea5e9'], half: 7, cat: 'glp', inc: 1, a: 'ozempic wegovy'},
+  cagri: {n: 'Cagrilintide', s: 'Cagri', c: '#d63f7a', half: 7.5, cat: 'glp', a: 'amylin cagrisema'},
+  mazdu: {n: 'Mazdutide', s: 'Mazdu', c: '#3b6fd8', cat: 'glp', inc: 1},
+  survo: {n: 'Survodutide', s: 'Survo', c: '#0f8a6c', cat: 'glp', inc: 1},
+  tesa: {n: 'Tesamorelin', s: 'Tesa', c: '#e0752c', short: 1, cat: 'gh', a: 'egrifta'},
+  cjcdac: {n: 'CJC-1295 mit DAC', s: 'CJC DAC', c: '#c9547e', half: 7, cat: 'gh'},
+  cjc: {n: 'CJC-1295 ohne DAC', s: 'CJC', c: '#b0458f', short: 1, cat: 'gh', a: 'mod grf 1-29'},
+  ipa: {n: 'Ipamorelin', s: 'Ipa', c: '#8a52d6', short: 1, cat: 'gh'},
+  serm: {n: 'Sermorelin', s: 'Serm', c: '#6a6fd8', short: 1, cat: 'gh'},
+  bpc: {n: 'BPC-157', s: 'BPC', c: '#2e9e5b', cat: 'heal'},
+  tb: {n: 'TB-500', s: 'TB-500', c: '#3c8f8f', cat: 'heal', a: 'thymosin beta'},
+  wolv: {n: 'Wolverine (BPC + TB)', s: 'Wolverine', c: '#c79a1c', cat: 'heal', a: 'bpc tb500 blend'},
+  ghk: {n: 'GHK-Cu', s: 'GHK-Cu', c: '#2a7fb8', cat: 'heal', a: 'copper kupfer'},
+  aod: {n: 'AOD-9604', s: 'AOD', c: '#d1563a', cat: 'other'},
+  motsc: {n: 'MOTS-c', s: 'MOTS-c', c: '#9b6a2f', cat: 'other'},
+  pt141: {n: 'PT-141', s: 'PT-141', c: '#c43d5c', short: 1, cat: 'other', a: 'bremelanotide'},
+  kiss: {n: 'Kisspeptin', s: 'Kiss', c: '#d65fa8', short: 1, cat: 'other'},
+  epi: {n: 'Epitalon', s: 'Epitalon', c: '#5f7fa0', cat: 'other'},
+  nad: {n: 'NAD+', s: 'NAD+', c: '#4e8f3a', cat: 'other'}
+};
+const CMP_CATS = [['glp', 'Abnehmen (GLP-1 und Co.)'], ['gh', 'Wachstumshormon-Achse'], ['heal', 'Regeneration'], ['other', 'Weitere'], ['own', 'Eigene']];
+const lighten = (hex, f = .45) => { const n = parseInt(hex.slice(1), 16), m = x => Math.round(x + (255 - x) * f); return '#' + [n >> 16, n >> 8 & 255, n & 255].map(m).map(x => x.toString(16).padStart(2, '0')).join(''); };
+for (const v of Object.values(CMPS)) if (!v.g) v.g = [lighten(v.c), v.c];
 const CMP_KEYS = Object.keys(CMPS);
+const BUILTIN = CMP_KEYS.length;
+/* Eigene Peptide aus den Einstellungen dazunehmen */
+function regCustomCmps() {
+  for (const k of CMP_KEYS.splice(BUILTIN)) delete CMPS[k];
+  for (const x of D.settings.cmps || []) { CMPS[x.k] = {n: x.n, s: x.n.length > 12 ? x.n.slice(0, 11) + '…' : x.n, c: x.c, g: [lighten(x.c), x.c], half: +x.half || 0, cat: 'own', own: 1}; CMP_KEYS.push(x.k); }
+}
+regCustomCmps();
 const cmpOf = x => x && CMPS[x.cmp] ? x.cmp : 'reta';
-const cmpHalf = k => k === 'tirz' || k === 'sema' ? (D.settings['half_' + k] || CMPS[k].half) : (D.settings.half || 6);
+const cmpHalf = k => k === 'reta' ? (D.settings.half || 6) : (+D.settings['half_' + k] || CMPS[k]?.half || 0);
+const hasCurve = k => cmpHalf(k) >= 1;
 const usedCmps = () => { const u = new Set([...D.inj.map(cmpOf), ...D.vials.filter(v => v.active).map(cmpOf)]); return CMP_KEYS.filter(k => u.has(k)); };
+const curveCmps = () => usedCmps().filter(hasCurve);
+const incCount = () => new Set(activeVials().map(cmpOf).filter(k => CMPS[k].inc)).size;
 const multiCmp = () => usedCmps().length > 1;
 const cmpCol = k => k === 'reta' && !multiCmp() ? '#6166f5' : CMPS[k].c;
 const amount = (Dm, t, k) => {
-  if (t < 0) return 0;
+  if (t < 0 || !hasCurve(k)) return 0;
   const ke = Math.LN2 / cmpHalf(k);
   return Dm * KA / (KA - ke) * (Math.exp(-ke * t) - Math.exp(-KA * t));
 };
@@ -527,7 +608,9 @@ function badges() {
 
 /* ---------- Training: Startgewichte und Steigerung ---------- */
 const perHand = e => /Kurzhantel|pro Hand|pro Arm|pro Seite/.test(e.eq + e.tip);
-const incFor = id => { const e = DATA.ex[id]; return e.bw ? 0 : perHand(e) ? 2 : (e.co && e.lo ? 5 : 2.5); };
+const incFor = id => { const e = DATA.ex[id]; if (e.bw) return 0; return IMP() ? fromU(e.co && e.lo && !perHand(e) ? 10 : 5, 'kg') : perHand(e) ? 2 : (e.co && e.lo ? 5 : 2.5); };
+/* Gewichtsschritte: metrisch 1 kg (Kurzhanteln) bzw. 2,5 kg, imperial 5 lb */
+const wStep = e => IMP() ? fromU(5, 'kg') : perHand(e) ? 1 : 2.5;
 /* Muskelmasse der Waage: Werte über ~55 % des Gewichts sind meist „Muskelmasse“ (fast fettfreie Masse), darunter Skelettmuskel */
 const lastMuEntry = () => [...D.weights].reverse().find(x => x.mu > 0) || null;
 const leanFromMu = (mu, kg) => mu / kg > .55 ? mu * 1.05 : mu / .53;
@@ -545,7 +628,7 @@ const strengthFactor = () => {
 };
 const startWeight = id => {
   const e = DATA.ex[id], ew = effWeight(); if (!e || e.bw || !ew) return null;
-  const step = perHand(e) ? 1 : 2.5;
+  const step = wStep(e);
   return Math.max(Math.round(ew * e.r * strengthFactor() / step) * step, step);
 };
 const plannedFor = (id, sets = 3) => { const e = DATA.ex[id]; if (e.bw) return {sets, r: [12, 20], rest: 60}; return e.co ? {sets, r: D.train.level ? [6, 10] : [8, 12], rest: 120} : {sets, r: [10, 15], rest: 75}; };

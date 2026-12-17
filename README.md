@@ -24,8 +24,9 @@ Updates on Android: from version 1.12 the app shows a banner when a new version 
 ## Features
 
 - **Injections:** log doses, injection-site map, reminders, estimated level curve, vials and pens with remaining amount, one dose split across an old and a new vial, skipped doses and breaks
-- **Compounds:** Retatrutide, Tirzepatide, Semaglutide, each with its own colour, curve and half-life
-- **Reta calculator:** BAC water and units, drawn on your syringe size (30, 50 or 100 U), with a warning if a dose doesn't fit
+- **Compounds and peptides:** Retatrutide, Tirzepatide, Semaglutide, Cagrilintide, Mazdutide, Survodutide, Tesamorelin, CJC-1295, Ipamorelin, BPC-157, TB-500, Wolverine, GHK-Cu and more, picked as little vials with search, plus your own. A level curve only where a reliable half-life is known (or you enter one)
+- **Reta calculator:** any vial size (type the mg yourself), BAC water and units, drawn on your syringe size (30, 50 or 100 U), with a warning if a dose doesn't fit
+- **Metric or imperial** (lb, in, mi, °F), chosen at the start next to the language. You can skip name, weight and goal at the start
 - **Food:** photo, barcode (Open Food Facts), chat, or paste an answer from any AI (ChatGPT, Claude …), macros and protein goal
 - **Training:** strength plans by muscle group with starting weights and progression, "machine taken" with alternatives, GPS running with elevation, optional map (OpenStreetMap), running goals, weekly/monthly/yearly stats and progress charts, other sports, steps from Health
 - **Body:** weight, body fat, muscle, circumferences, BMI, weight-loss pace with lean-mass warning, monthly progress photos

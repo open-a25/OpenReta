@@ -161,14 +161,24 @@ const multiP = () => (D.people || []).length > 1;
 const personOf = id => (D.people || []).find(x => x.id === id);
 const pName = (id = pid()) => personOf(id)?.name || 'Person 1';
 const pColor = (id = pid()) => personOf(id)?.color || PCOLS[0];
+/* Wem ein Eintrag gehört, steht im Feld "who". (Bis 1.15 stand es in "p", das kollidierte bei Mahlzeiten mit dem Eiweiß.) */
+const whoOf = it => it.who || 'me';
+function fixPersonTags() {
+  const ids = new Set((D.people || []).map(x => x.id)); let n = 0;
+  for (const k of PLISTS) for (const it of D[k] || []) {
+    if (typeof it.p === 'string' && /^p[a-z0-9]{6,}$/i.test(it.p)) { if (ids.has(it.p) && !it.who) it.who = it.p; if (k === 'foods') it.p = 0; else delete it.p; n++; }
+  }
+  if (n) setTimeout(() => save(), 0);
+}
 function splitPersons() {
   HIDDEN = {};
+  fixPersonTags();
   const cur = pid();
-  for (const k of PLISTS) { const all = D[k] || []; HIDDEN[k] = all.filter(it => (it.p || 'me') !== cur); D[k] = all.filter(it => (it.p || 'me') === cur); }
+  for (const k of PLISTS) { const all = D[k] || []; HIDDEN[k] = all.filter(it => whoOf(it) !== cur); D[k] = all.filter(it => whoOf(it) === cur); }
 }
 function fullData() {
   const cur = pid(), out = {...D};
-  for (const k of PLISTS) out[k] = [...(D[k] || []).map(it => { if (cur !== 'me') it.p = cur; return it; }), ...(HIDDEN[k] || [])].sort((a, b) => a.d - b.d);
+  for (const k of PLISTS) out[k] = [...(D[k] || []).map(it => { if (cur !== 'me') it.who = cur; return it; }), ...(HIDDEN[k] || [])].sort((a, b) => a.d - b.d);
   return out;
 }
 const allInj = () => [...(D.inj || []), ...(HIDDEN.inj || [])];
@@ -177,7 +187,7 @@ function withPerson(id, fn) {
   if (id === pid()) return fn();
   const keepD = D, keepH = HIDDEN, x = personOf(id)?.main || {};
   const v = {...D, settings: {...D.settings, ...(x.set || {}), person: id}, profile: x.profile || null, goals: x.goals || defaults().goals, train: x.train || defaults().train};
-  for (const k of PLISTS) v[k] = [...(D[k] || []), ...(HIDDEN[k] || [])].filter(it => (it.p || 'me') === id);
+  for (const k of PLISTS) v[k] = [...(D[k] || []), ...(HIDDEN[k] || [])].filter(it => whoOf(it) === id);
   try { D = v; HIDDEN = {}; return fn(); } finally { D = keepD; HIDDEN = keepH; }
 }
 function setPerson(id) {
@@ -199,7 +209,9 @@ try { D = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { D = de
 splitPersons();
 let storageWarned = false;
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(fullData())); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast('Speicher voll. Bitte Daten sichern und alte Fotos löschen.'); } }
+  let json;
+  try { json = JSON.stringify(fullData()); } catch (e) { console.error('save', e); if (!storageWarned) { storageWarned = true; toast('Speichern hat nicht geklappt. Bitte Daten sichern und uns den Fehler melden.'); } return; }
+  try { localStorage.setItem(KEY, json); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast('Speicher voll. Bitte Daten sichern und alte Fotos löschen.'); } }
   syncReminder(); syncExpReminder(); syncPhotoReminder();
   if (Cloud.ready) { clearTimeout(Cloud.timer); Cloud.timer = setTimeout(cloudFlush, 700); }
 }

@@ -122,7 +122,7 @@ function inj() {
   if (v) {
     const left = vialLeft(v), frac = left / v.total, dose = li ? li.mg : D.calc.dose, k = conc(v), mixedDays = Math.max(0, Math.round((dayStart(now) - dayStart(v.mixed)) / DAY));
     const ed = expDays(v), own = vialOwn(v), outs = vialOuts(v), shared = outs.filter(o => o.kind === 'share').reduce((s, o) => s + o.mg, 0), wasted = outs.filter(o => o.kind !== 'share').reduce((s, o) => s + o.mg, 0), wk = vialWeekly(v);
-    const byP = multiP() ? D.people.map(x => [x.name, allInj().filter(i => (i.p || 'me') === x.id).reduce((s, i) => s + injFrom(i, v), 0), x.color]) : [['Du', own, 'var(--ind)']];
+    const byP = multiP() ? D.people.map(x => [x.name, allInj().filter(i => whoOf(i) === x.id).reduce((s, i) => s + injFrom(i, v), 0), x.color]) : [['Du', own, 'var(--ind)']];
     const expCol = ed === null ? 'var(--mute)' : ed < 0 ? 'var(--pro)' : ed <= 3 ? 'var(--ora)' : 'var(--teal)';
     vialCard = `<section class="card">
     ${head(isPen(v) ? 'Aktiver Pen' : 'Aktives Vial', isPen(v) ? 'syringe' : 'test-tubes', 'var(--vio)', `<button class="chip preset" style="--c:var(--vio)" id="vialList">${ic('history')}Verlauf</button>`)}

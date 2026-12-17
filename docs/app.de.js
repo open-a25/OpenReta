@@ -162,14 +162,24 @@ const multiP = () => (D.people || []).length > 1;
 const personOf = id => (D.people || []).find(x => x.id === id);
 const pName = (id = pid()) => personOf(id)?.name || 'Person 1';
 const pColor = (id = pid()) => personOf(id)?.color || PCOLS[0];
+/* Wem ein Eintrag gehört, steht im Feld "who". (Bis 1.15 stand es in "p", das kollidierte bei Mahlzeiten mit dem Eiweiß.) */
+const whoOf = it => it.who || 'me';
+function fixPersonTags() {
+  const ids = new Set((D.people || []).map(x => x.id)); let n = 0;
+  for (const k of PLISTS) for (const it of D[k] || []) {
+    if (typeof it.p === 'string' && /^p[a-z0-9]{6,}$/i.test(it.p)) { if (ids.has(it.p) && !it.who) it.who = it.p; if (k === 'foods') it.p = 0; else delete it.p; n++; }
+  }
+  if (n) setTimeout(() => save(), 0);
+}
 function splitPersons() {
   HIDDEN = {};
+  fixPersonTags();
   const cur = pid();
-  for (const k of PLISTS) { const all = D[k] || []; HIDDEN[k] = all.filter(it => (it.p || 'me') !== cur); D[k] = all.filter(it => (it.p || 'me') === cur); }
+  for (const k of PLISTS) { const all = D[k] || []; HIDDEN[k] = all.filter(it => whoOf(it) !== cur); D[k] = all.filter(it => whoOf(it) === cur); }
 }
 function fullData() {
   const cur = pid(), out = {...D};
-  for (const k of PLISTS) out[k] = [...(D[k] || []).map(it => { if (cur !== 'me') it.p = cur; return it; }), ...(HIDDEN[k] || [])].sort((a, b) => a.d - b.d);
+  for (const k of PLISTS) out[k] = [...(D[k] || []).map(it => { if (cur !== 'me') it.who = cur; return it; }), ...(HIDDEN[k] || [])].sort((a, b) => a.d - b.d);
   return out;
 }
 const allInj = () => [...(D.inj || []), ...(HIDDEN.inj || [])];
@@ -178,7 +188,7 @@ function withPerson(id, fn) {
   if (id === pid()) return fn();
   const keepD = D, keepH = HIDDEN, x = personOf(id)?.main || {};
   const v = {...D, settings: {...D.settings, ...(x.set || {}), person: id}, profile: x.profile || null, goals: x.goals || defaults().goals, train: x.train || defaults().train};
-  for (const k of PLISTS) v[k] = [...(D[k] || []), ...(HIDDEN[k] || [])].filter(it => (it.p || 'me') === id);
+  for (const k of PLISTS) v[k] = [...(D[k] || []), ...(HIDDEN[k] || [])].filter(it => whoOf(it) === id);
   try { D = v; HIDDEN = {}; return fn(); } finally { D = keepD; HIDDEN = keepH; }
 }
 function setPerson(id) {
@@ -200,7 +210,9 @@ try { D = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { D = de
 splitPersons();
 let storageWarned = false;
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(fullData())); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast('Speicher voll. Bitte Daten sichern und alte Fotos löschen.'); } }
+  let json;
+  try { json = JSON.stringify(fullData()); } catch (e) { console.error('save', e); if (!storageWarned) { storageWarned = true; toast('Speichern hat nicht geklappt. Bitte Daten sichern und uns den Fehler melden.'); } return; }
+  try { localStorage.setItem(KEY, json); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast('Speicher voll. Bitte Daten sichern und alte Fotos löschen.'); } }
   syncReminder(); syncExpReminder(); syncPhotoReminder();
   if (Cloud.ready) { clearTimeout(Cloud.timer); Cloud.timer = setTimeout(cloudFlush, 700); }
 }
@@ -1205,7 +1217,7 @@ function inj() {
   if (v) {
     const left = vialLeft(v), frac = left / v.total, dose = li ? li.mg : D.calc.dose, k = conc(v), mixedDays = Math.max(0, Math.round((dayStart(now) - dayStart(v.mixed)) / DAY));
     const ed = expDays(v), own = vialOwn(v), outs = vialOuts(v), shared = outs.filter(o => o.kind === 'share').reduce((s, o) => s + o.mg, 0), wasted = outs.filter(o => o.kind !== 'share').reduce((s, o) => s + o.mg, 0), wk = vialWeekly(v);
-    const byP = multiP() ? D.people.map(x => [x.name, allInj().filter(i => (i.p || 'me') === x.id).reduce((s, i) => s + injFrom(i, v), 0), x.color]) : [['Du', own, 'var(--ind)']];
+    const byP = multiP() ? D.people.map(x => [x.name, allInj().filter(i => whoOf(i) === x.id).reduce((s, i) => s + injFrom(i, v), 0), x.color]) : [['Du', own, 'var(--ind)']];
     const expCol = ed === null ? 'var(--mute)' : ed < 0 ? 'var(--pro)' : ed <= 3 ? 'var(--ora)' : 'var(--teal)';
     vialCard = `<section class="card">
     ${head(isPen(v) ? 'Aktiver Pen' : 'Aktives Vial', isPen(v) ? 'syringe' : 'test-tubes', 'var(--vio)', `<button class="chip preset" style="--c:var(--vio)" id="vialList">${ic('history')}Verlauf</button>`)}
@@ -4289,7 +4301,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.15';
+const APP_VERSION = '1.16';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Kostenlos, ohne Werbung, von Nutzern für Nutzer.</p>
@@ -4446,7 +4458,7 @@ function editPersonSheet(id) {
   if (id === pid() && D.people.length > 1) { const p = document.createElement('p'); p.className = 'small mute'; p.textContent = 'Die aktive Person kann nicht gelöscht werden. Erst zu einer anderen wechseln.'; $('#saveF')?.after(p); }
 }
 function deletePerson(id) {
-  for (const k of PLISTS) { if (k === 'photos') for (const ph of (HIDDEN.photos || []).filter(it => it.p === id)) Photos.del(ph.id); HIDDEN[k] = (HIDDEN[k] || []).filter(it => (it.p || 'me') !== id); }
+  for (const k of PLISTS) { if (k === 'photos') for (const ph of (HIDDEN.photos || []).filter(it => whoOf(it) === id)) Photos.del(ph.id); HIDDEN[k] = (HIDDEN[k] || []).filter(it => whoOf(it) !== id); }
   D.people = D.people.filter(x => x.id !== id);
   if (D.people.length === 1 && D.people[0].id === 'me') D.people = [];
   reminderKey = '';

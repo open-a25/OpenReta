@@ -2130,5 +2130,6 @@
 "Bitte einen Namen eingeben.": "Please enter a name.",
 "z. B. 10, 30 oder 50": "e.g. 10, 30 or 50",
 "Welches Peptid?": "Which peptide?",
-"von {n}": "of {n}"
+"von {n}": "of {n}",
+"Speichern hat nicht geklappt. Bitte Daten sichern und uns den Fehler melden.": "Saving didn't work. Please back up your data and report the error."
 }

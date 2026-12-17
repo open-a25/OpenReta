@@ -56,7 +56,7 @@ function editPersonSheet(id) {
   if (id === pid() && D.people.length > 1) { const p = document.createElement('p'); p.className = 'small mute'; p.textContent = 'Die aktive Person kann nicht gelöscht werden. Erst zu einer anderen wechseln.'; $('#saveF')?.after(p); }
 }
 function deletePerson(id) {
-  for (const k of PLISTS) { if (k === 'photos') for (const ph of (HIDDEN.photos || []).filter(it => it.p === id)) Photos.del(ph.id); HIDDEN[k] = (HIDDEN[k] || []).filter(it => (it.p || 'me') !== id); }
+  for (const k of PLISTS) { if (k === 'photos') for (const ph of (HIDDEN.photos || []).filter(it => whoOf(it) === id)) Photos.del(ph.id); HIDDEN[k] = (HIDDEN[k] || []).filter(it => whoOf(it) !== id); }
   D.people = D.people.filter(x => x.id !== id);
   if (D.people.length === 1 && D.people[0].id === 'me') D.people = [];
   reminderKey = '';

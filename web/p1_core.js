@@ -2,7 +2,7 @@ const DATA = __DATA__;
 const DAY = 864e5;
 /* Sprache: wird beim Bauen je Sprachpaket eingesetzt */
 const LANG = '__LANG__' === '__' + 'LANG__' ? 'de' : '__LANG__';
-const LOC = {de: 'de-DE', en: 'en-GB', fr: 'fr-FR', es: 'es-ES', ru: 'ru-RU', ar: 'ar-u-nu-latn', zh: 'zh-CN'}[LANG] || 'de-DE';
+const LOC = {de: 'de-DE', en: 'en-GB', fr: 'fr-FR', es: 'es-ES', ru: 'ru-RU', ar: 'ar-u-nu-latn', zh: 'zh-CN', ary: 'fr-FR'}[LANG] || 'de-DE';
 const DEC = (1.5).toLocaleString(LOC).replace(/\d/g, '');
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

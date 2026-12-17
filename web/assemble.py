@@ -12,7 +12,7 @@ langs=['de']
 open(A+'/app.de.js','w').write(js.replace("'__LANG__'","'de'"))
 for f in sorted(_g.glob(I+'/dict/*.json')):
     lg=os.path.basename(f)[:-5]
-    fb=[I+'/dict/en.json'] if lg in ('ar','zh','ru') and os.path.exists(I+'/dict/en.json') else []
+    fb=[I+'/dict/en.json'] if lg in ('ar','zh','ru') and os.path.exists(I+'/dict/en.json') else ([I+'/dict/fr.json'] if lg=='ary' else [])
     subprocess.run(['node',I+'/build.js',A+'/app.js',lg,f,A+f'/app.{lg}.js']+fb,check=True,capture_output=True)
     langs.append(lg)
 os.remove(A+'/app.js')

@@ -35,7 +35,7 @@ Updates on Android: from version 1.12 the app shows a banner when a new version 
 - Calendar, beginner's guide with animations
 - **Progress report as PDF** to take to your doctor, CSV export, backup to Google Drive or iCloud Drive
 - **Health Connect** (Android) and Apple Health
-- Languages: German, English (more welcome, see below)
+- Languages: German, English, French, Spanish, Darija (Latin letters) (more welcome, see below)
 
 AI features (food photo, chat) are optional and use **your own** API key, which stays on your device: **Google Gemini** (free up to a daily limit, key from [Google AI Studio](https://aistudio.google.com/apikey)), **OpenAI** or **Anthropic Claude** (both paid, usually a few cents a month). Note: on Gemini's free tier Google may use your inputs to improve its products. Without a key you can paste answers from any AI app.
 

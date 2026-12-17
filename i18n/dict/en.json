@@ -2131,5 +2131,7 @@
 "z. B. 10, 30 oder 50": "e.g. 10, 30 or 50",
 "Welches Peptid?": "Which peptide?",
 "von {n}": "of {n}",
-"Speichern hat nicht geklappt. Bitte Daten sichern und uns den Fehler melden.": "Saving didn't work. Please back up your data and report the error."
+"Speichern hat nicht geklappt. Bitte Daten sichern und uns den Fehler melden.": "Saving didn't work. Please back up your data and report the error.",
+"App-Updates (Android): Beim Öffnen fragt die App höchstens alle 30 Minuten bei GitHub nach einer neuen Version. Dabei wird nichts von dir übertragen. Abschaltbar in den Einstellungen.": "App updates (Android): when opened, the app asks GitHub for a new version at most every 30 minutes. Nothing about you is sent. Can be turned off in the settings.",
+". Beim Öffnen fragt die App höchstens alle 30 Minuten bei GitHub nach einer neuen Version. Dabei werden keine Daten von dir übertragen.": ". When opened, the app asks GitHub for a new version at most every 30 minutes. No data about you is sent."
 }

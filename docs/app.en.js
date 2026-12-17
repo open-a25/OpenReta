@@ -1625,7 +1625,7 @@ function settingsSheet() {
     {type: 'html', html: "<div class=\"section-title\">Running</div>"},
     {id: 'runs', l: "Runs per week", v: s.runsPerWeek}, {id: 'rmin', l: "Minutes per run", u: 'min', v: s.runMinutes},
     {type: 'html', html: `<div class="section-title">${HCN}</div><div id="hcBox">${hcBoxHtml()}</div>`},
-    ...(Upd.supported() ? [{type: 'html', html: "<div class=\"section-title\">App updates</div>"}, {id: 'updCheck', l: "Check for updates automatically", type: 'toggle', v: D.settings.updCheck !== false}, {type: 'html', html: `<button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="updCheckNow">${ic('refresh-cw')}Check for updates now</button><p class="small mute" style="margin-top:-2px;margin-bottom:12px">${fmtN("Installed: {n}", esc(Upd.mine()))}. At most twice a day the app asks GitHub for a new version. No data about you is sent.</p>`}] : []),
+    ...(Upd.supported() ? [{type: 'html', html: "<div class=\"section-title\">App updates</div>"}, {id: 'updCheck', l: "Check for updates automatically", type: 'toggle', v: D.settings.updCheck !== false}, {type: 'html', html: `<button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="updCheckNow">${ic('refresh-cw')}Check for updates now</button><p class="small mute" style="margin-top:-2px;margin-bottom:12px">${fmtN("Installed: {n}", esc(Upd.mine()))}. When opened, the app asks GitHub for a new version at most every 30 minutes. No data about you is sent.</p>`}] : []),
     {type: 'html', html: "<div class=\"section-title\">AI for photo and chat</div>"},
     ...(WEB ? [{type: 'html', html: "<p class=\"small mute\">Photo, chat and barcode search run through your Claude account, without a key. The first time, Claude asks whether the app may do this.</p>"}] : [{type: 'html', html: `<button class="gstart" id="openApi" style="--teal:${AI.key() ? '#16a896' : '#6166f5'}"><span class="stepico" style="--c:${AI.key() ? 'var(--teal)' : 'var(--ind)'};width:46px;height:46px">${ic(AI.key() ? 'plug-zap' : 'plug')}</span><div><b>Connect AI (optional)</b><span>${AI.key() ? fmtN("Connected to {n}", AI.name()) : "For photo and chat, e.g. free with Google Gemini"}</span></div>${ic('chevron-right')}</button>`}]),
     ...(WEB ? [] : [{type: 'html', html: `<p class="small mute" style="margin-top:-2px;margin-bottom:12px">Easiest with Google Gemini: a free key from Google AI Studio, up to a daily limit. Or OpenAI or Anthropic Claude with your own credit. The key stays only on this device.</p>`}]),
@@ -4294,13 +4294,13 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.16';
+const APP_VERSION = '1.17';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Free, without ads, by users for users.</p>
     <div class="guide">
       <details open><summary>${tile('shield-alert', 'var(--pro)')}<div><b>Important notice</b><span>No medicine, no advice</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(["OpenReta is a private tool for keeping notes. It is <b>not a medical device</b> and does not replace medical advice.", "The app gives <b>no dose recommendations</b>. Values like “amount in the body” or calories are estimates.", "Retatrutide is <b>not approved</b>. Use is at your own risk. Talk to a doctor.", "For adults aged 18 and over only.", "No liability is accepted for errors in calculations or content."], 'info', 'var(--pro)')}</div></details>
-      <details><summary>${tile('lock', 'var(--teal)')}<div><b>Privacy</b><span>Your data stays with you</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(["All entries are stored <b>only on your device</b>. There is no OpenReta server and no account.", "Cloud backup: if you turn it on, the app puts a file in <b>your</b> Google Drive or iCloud Drive.", "AI (photo, chat): only if you enter your own API key, text or photo go directly to Google (Gemini), OpenAI or Anthropic (Claude). On the free Gemini tier Google may use the inputs to improve its products.", "Barcode search: the product number goes to Open Food Facts.", "Map in the running section: only if you turn it on, the app loads map images from OpenStreetMap for the area of your route.", "App updates (Android): at most twice a day the app asks GitHub whether there is a new version. Nothing about you is sent. Can be turned off in the settings.", "Health Connect and Apple Health only if you allow it.", "Deleting: Settings, at the very bottom “Delete all data”."], 'check', 'var(--teal)')}</div></details>
+      <details><summary>${tile('lock', 'var(--teal)')}<div><b>Privacy</b><span>Your data stays with you</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(["All entries are stored <b>only on your device</b>. There is no OpenReta server and no account.", "Cloud backup: if you turn it on, the app puts a file in <b>your</b> Google Drive or iCloud Drive.", "AI (photo, chat): only if you enter your own API key, text or photo go directly to Google (Gemini), OpenAI or Anthropic (Claude). On the free Gemini tier Google may use the inputs to improve its products.", "Barcode search: the product number goes to Open Food Facts.", "Map in the running section: only if you turn it on, the app loads map images from OpenStreetMap for the area of your route.", "App updates (Android): when opened, the app asks GitHub for a new version at most every 30 minutes. Nothing about you is sent. Can be turned off in the settings.", "Health Connect and Apple Health only if you allow it.", "Deleting: Settings, at the very bottom “Delete all data”."], 'check', 'var(--teal)')}</div></details>
       <details><summary>${tile('github', 'var(--ind)')}<div><b>Open Source</b><span>Open code, contributions welcome</span></div>${ic('chevron-down')}</summary><div class="gbody"><p class="small" style="margin:0 0 6px">Non-commercial, non-profit project. The code is open under GPL-3.0. Bugs, ideas and translations are welcome on GitHub.</p><p class="small" style="margin:0"><b>github.com/open-a25/OpenReta</b></p></div></details>
       <details><summary>${tile('book-open', 'var(--vio)')}<div><b>Licences</b><span>Free software used</span></div>${ic('chevron-down')}</summary><div class="gbody">${gList(["<b>Lucide Icons</b>, ISC licence, copyright Lucide Contributors", "<b>Nunito</b> (font), SIL Open Font License 1.1, copyright The Nunito Project Authors", "<b>ZXing</b> (barcode), Apache License 2.0", "<b>jsPDF</b> (PDF), MIT licence, copyright James Hall and yWorks GmbH", "<b>Open Food Facts</b> (product data), Open Database License (ODbL)", "Medical content in the beginner's guide summarised from the 2026 Beginner’s Guide of the r/Retatrutide community and the studies cited there (incl. TRIUMPH-1)."], 'check', 'var(--vio)')}</div></details>
     </div>
@@ -4334,9 +4334,9 @@ const Upd = {
   avail() { return this.supported() && this.st.ver && this.st.url && this.newer(this.st.ver, this.mine()) ? this.st : null; },
   async check(force) {
     if (!this.supported() || (!force && D.settings.updCheck === false)) return null;
-    if (!force && Date.now() - (this.st.at || 0) < 12 * 3600e3) return this.avail();
+    if (!force && Date.now() - (this.st.at || 0) < 30 * 60e3) return this.avail();
     const res = await xfetch(UPD_API, {headers: {accept: 'application/vnd.github+json'}});
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) { this.st.at = Date.now() - 20 * 60e3; this.keep(); throw new Error('HTTP ' + res.status); }
     const j = await res.json(), apk = (j.assets || []).find(a => /\.apk$/i.test(a.name || ''));
     const was = this.st.ver;
     this.st = {...this.st, at: Date.now(), ver: String(j.tag_name || '').replace(/^v/i, ''), url: apk ? apk.browser_download_url : '', size: apk ? apk.size : 0, notes: String(j.body || '').slice(0, 1500), page: j.html_url || ''};
@@ -4347,7 +4347,7 @@ const Upd = {
 };
 function updBanner() {
   const u = Upd.avail();
-  if (!u || u.later === u.ver) return '';
+  if (!u || (u.later === u.ver && Date.now() - (u.laterAt || 0) < 24 * 3600e3)) return '';
   return `<div class="gbox" style="--c:var(--teal);margin:0 0 12px">${ic('download')}<span><b>${fmtN("Update to version {n} available", esc(u.ver))}</b> Your data stays.<br><span class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="chip preset" style="--c:var(--teal)" id="updOpen">${ic('refresh-cw')}Update now</button><button class="chip preset" style="--c:var(--mute)" id="updLater">Later</button></span></span></div>`;
 }
 function updBody() {
@@ -4389,7 +4389,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('#updOpen,#updLater,#updCheckNow');
   if (!t) return;
   if (t.id === 'updOpen') updSheet();
-  if (t.id === 'updLater') { Upd.st.later = Upd.st.ver; Upd.keep(); render(); }
+  if (t.id === 'updLater') { Upd.st.later = Upd.st.ver; Upd.st.laterAt = Date.now(); Upd.keep(); render(); }
   if (t.id === 'updCheckNow') { t.disabled = true; Upd.err = ''; updAuto(true).then(() => { t.disabled = false; updSheet(); }); }
 });
 

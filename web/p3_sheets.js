@@ -91,7 +91,7 @@ function onboarding() {
 function settingsSheet() {
   const p = D.profile || {}, s = D.settings, g = D.goals;
   const fields = [
-    {type: 'html', html: `<button class="gstart" id="openGuide" style="margin-bottom:6px"><span class="stepico" style="--c:var(--teal);width:46px;height:46px">${ic('graduation-cap')}</span><div><b>Anfänger-Guide</b><span>Mischen, Spritzen, erste Wochen, Warnzeichen</span></div>${ic('chevron-right')}</button><button class="gstart" id="openTour" style="margin-bottom:6px"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('map')}</span><div><b>App-Tour</b><span>In 6 Karten durch alle Bereiche</span></div>${ic('chevron-right')}</button><button class="gstart" id="openBackup" style="margin-bottom:6px;--teal:#3d9cf0"><span class="stepico" style="--c:var(--fat);width:46px;height:46px">${ic('cloud')}</span><div><b>Cloud-Sicherung</b><span>${Backup.supported() ? (Backup.status().linked ? 'Automatisch aktiv' : `Mit ${Backup.where()} verbinden`) : 'Sichern und wiederherstellen'}</span></div>${ic('chevron-right')}</button><button class="gstart" id="openReport" style="margin-bottom:6px;--teal:#6166f5"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('file-heart')}</span><div><b>Bericht (PDF)</b><span>Spritzen, Gewicht und Befinden zum Mitnehmen</span></div>${ic('chevron-right')}</button>`},
+    {type: 'html', html: `<button class="gstart" id="openGuide" style="margin-bottom:6px"><span class="stepico" style="--c:var(--teal);width:46px;height:46px">${ic('graduation-cap')}</span><div><b>Anfänger-Guide</b><span>Mischen, Spritzen, erste Wochen, Warnzeichen</span></div>${ic('chevron-right')}</button><button class="gstart" id="openTour" style="margin-bottom:6px"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('map')}</span><div><b>App-Tour</b><span>In 6 Karten durch alle Bereiche</span></div>${ic('chevron-right')}</button><button class="gstart" id="openBackup" style="margin-bottom:6px;--teal:#3d9cf0"><span class="stepico" style="--c:var(--fat);width:46px;height:46px">${ic('cloud')}</span><div><b>Daten sichern</b><span>${D.settings.bkLast ? bkWhen(D.settings.bkLast, 'z') : 'Noch nie gesichert'}${Backup.supported() && Backup.status().linked ? ', automatisch an' : ''}</span></div>${ic('chevron-right')}</button><button class="gstart" id="openReport" style="margin-bottom:6px;--teal:#6166f5"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('file-heart')}</span><div><b>Bericht (PDF)</b><span>Spritzen, Gewicht und Befinden zum Mitnehmen</span></div>${ic('chevron-right')}</button>`},
     {type: 'html', html: `<button class="gstart" id="openLang" style="margin-bottom:6px;--teal:#9d5cf0"><span class="stepico" style="--c:var(--vio);width:46px;height:46px">${ic('languages')}</span><div><b>Sprache und Einheiten</b><span>${LANGS.find(l => l[0] === LANG)?.[2] || ''} ${LANGS.find(l => l[0] === LANG)?.[1] || ''}, ${IMP() ? 'Imperial' : 'Metrisch'}</span></div>${ic('chevron-right')}</button>`},
     {type: 'html', html: '<div class="section-title">Profil</div>'},
     {id: 'nm', l: 'Vorname', type: 'text', v: p.name || ''}, {id: 'by', l: 'Geburtsjahr', v: p.birthYear || ''}, {id: 'sex', l: 'Geschlecht', type: 'select', v: p.sex || 'm', options: [['m', 'Männlich'], ['w', 'Weiblich']]},
@@ -111,9 +111,7 @@ function settingsSheet() {
     ...(WEB ? [] : [{type: 'html', html: `<p class="small mute" style="margin-top:-2px;margin-bottom:12px">Am einfachsten mit Google Gemini: kostenloser Schlüssel über Google AI Studio, bis zu einem Tageslimit. Oder OpenAI bzw. Anthropic Claude mit eigenem Guthaben. Der Schlüssel bleibt nur auf diesem Gerät.</p>`}]),
   ];
   formSheet({title: 'Einstellungen', fields, col: 'var(--ind)', extra: `<div class="section-title">Daten</div>
-    <div class="two" style="margin-bottom:10px"><button class="btn ghost" style="--c:var(--teal)" id="exportJ">${ic('download')}Sichern</button><button class="btn ghost" style="--c:var(--teal)" id="importJ">${ic('upload')}Laden</button></div>
-    <button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="exportP" ${(D.photos || []).length ? '' : 'disabled'}>${ic('images')}Sichern mit Fotos</button>
-    <button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="exportC">${ic('table')}Tabelle (CSV) exportieren</button>
+    <button class="btn" style="--c:var(--ind);margin-bottom:10px" id="openData">${ic('shield-check')}Sichern und wiederherstellen</button>
     <button class="btn ghost" style="--c:var(--pro);margin-bottom:10px" id="wipe">${ic('trash-2')}Alle Daten löschen</button>
     <div class="section-title">Personen</div>
     <button class="btn ghost" style="--c:var(--ind);margin-bottom:10px" id="openPeople">${ic('users')}${multiP() ? fmtN('Personen ({n})', D.people.length) : 'Weitere Person hinzufügen'}</button>
@@ -134,37 +132,16 @@ function settingsSheet() {
     if (b.id === 'hcSync') { b.disabled = true; const r = await hcSyncAll(); toast(r.ok ? `Nach ${HCN} übertragen (${r.msg} Einträge)` : `${HCN}: ` + r.msg); await hcPull(true); b.disabled = false; }
     if (b.id === 'hcOff') { D.settings.health = false; save(); $('#hcBox').innerHTML = hcBoxHtml(); icons(); }
   });
-  $('#exportJ').onclick = async () => { const ok = await Native.save(`OpenReta-Sicherung-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...fullData(), session: null}, null, 1)); toast(ok ? 'Sicherung gespeichert' : 'Nicht gespeichert'); };
-  $('#importJ').onclick = importData;
-  $('#exportC').onclick = exportCsv;
-  $('#exportP').onclick = async () => {
-    toast('Fotos werden gesammelt …');
-    const photosData = {};
-    for (const p of fullData().photos || []) { let u = await Photos.get(p.id).catch(() => null); if (u && !u.startsWith('data:')) u = await fetch(u).then(r => r.blob()).then(blobToDataUrl).catch(() => null); if (u) photosData[p.id] = u; }
-    const ok = await Native.save(`OpenReta-Sicherung-mit-Fotos-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...fullData(), session: null, photosData}));
-    toast(ok ? 'Sicherung mit Fotos gespeichert' : 'Nicht gespeichert');
-  };
   $('#wipe').onclick = () => confirmSheet('Alle Daten löschen? Das kann nicht rückgängig gemacht werden.', 'Alles löschen', () => { for (const p of fullData().photos || []) Photos.del(p.id); Native.cancel(1); Native.cancel(2); for (let n = 0; n < 8; n++) Native.cancel(40 + n); D = defaults(); splitPersons(); reminderKey = ''; commit(); onboarding(); });
   const og = $('#openGuide'); if (og) og.onclick = () => guideSheet();
   const oa = $('#openApi'); if (oa) oa.onclick = () => apiSheet();
   const ot = $('#openTour'); if (ot) ot.onclick = () => tourSheet(0);
   const ol = $('#openLang'); if (ol) ol.onclick = () => langSheet();
-  const ob = $('#openBackup'); if (ob) ob.onclick = () => backupSheet();
+  const ob = $('#openBackup'); if (ob) ob.onclick = () => dataSheet();
   const orp = $('#openReport'); if (orp) orp.onclick = () => reportSheet();
   const oab = $('#openAbout'); if (oab) oab.onclick = () => aboutSheet();
 }
-async function importData() {
-  const text = await Native.open(); if (!text) return;
-  let x; try { x = JSON.parse(text); } catch (e) { toast('Das ist keine gültige Sicherung.'); return; }
-  if (!x || typeof x !== 'object' || !('inj' in x || 'weights' in x || 'foods' in x)) { toast('Das ist keine Sicherung dieser App.'); return; }
-  confirmSheet(`Sicherung laden? Die aktuellen Daten werden ersetzt (${(x.inj || []).length} Injektionen, ${(x.weights || []).length} Messungen, ${(x.foods || []).length} Mahlzeiten${x.photosData ? `, ${Object.keys(x.photosData).length} Fotos` : ''}).`, 'Laden', async () => {
-    const pd = x.photosData; delete x.photosData;
-    D = normalize(x); splitPersons(); regCustomCmps(); D.session = null; reminderKey = ''; planCache = {}; customCache = {};
-    if (pd) { for (const [id, url] of Object.entries(pd)) { try { const extra = await Photos.save(id, url); const meta = (D.photos || []).find(p => p.id === id); if (meta) { delete meta.asset; Object.assign(meta, extra || {}); } photoCache[id] = Promise.resolve(url); } catch (e) {} } }
-    D.photos = (D.photos || []).filter(p => !pd || pd[p.id] || true);
-    commit(); toast('Sicherung geladen');
-  }, 'var(--teal)');
-}
+function importData() { return restorePick(null); }
 async function exportCsv() {
   const q = v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const n = v => v == null || v === '' ? '' : String(v).replace('.', ',');

@@ -591,6 +591,37 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Datei über das Teilen-Menü weitergeben (Drive, Dateien, E-Mail …). Antwort über window.__onShared(true/false). */
+        @JavascriptInterface
+        public void shareFile(final String name, final String mime, final String content) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        java.io.File dir = ShareProvider.dir(MainActivity.this);
+                        java.io.File[] old = dir.listFiles();
+                        if (old != null) for (java.io.File f : old) f.delete();
+                        String safe = name.replaceAll("[^A-Za-z0-9._-]", "_");
+                        java.io.File f = new java.io.File(dir, safe);
+                        java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+                        out.write(content.getBytes(StandardCharsets.UTF_8));
+                        out.close();
+                        Uri uri = Uri.parse("content://" + ShareProvider.AUTH + "/" + safe);
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType(mime);
+                        send.putExtra(Intent.EXTRA_STREAM, uri);
+                        send.putExtra(Intent.EXTRA_SUBJECT, safe);
+                        send.setClipData(android.content.ClipData.newRawUri(safe, uri));
+                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(send, "Sicherung speichern").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                        callJs("window.__onShared && window.__onShared(true)");
+                    } catch (Exception e) {
+                        callJs("window.__onShared && window.__onShared(false)");
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public void openFile() {
             runOnUiThread(new Runnable() {

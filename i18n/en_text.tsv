@@ -1,0 +1,470 @@
+Tirzepatid	Tirzepatide
+Semaglutid	Semaglutide
+Intervall-Plan	Interval plan
+Nebenwirkungen	Side effects
+Urlaub oder Reise	Holiday or travel
+Bewusste Pause	Deliberate break
+seit {n} Tagen fällig	{n} days overdue
+in {n} Tagen	in {n} days
+vor {n} Tagen	{n} days ago
+vor {n} T.	{n} d ago
+Pause bis {n}	Break until {n}
+Pause ohne Enddatum	Break without end date
+seit gestern abgelaufen	expired yesterday
+seit {n} Tagen abgelaufen	expired {n} days ago
+noch {n} Tage haltbar	{n} days left
+Pause	Pause
+Pause endet	Break ends
+Heute endet deine eingetragene Pause. Trag die nächste Injektion ein, wenn du weitermachst, oder verlängere die Pause.	Your logged break ends today. Log your next injection when you continue, or extend the break.
+Jeder Wirkstoff hat seine eigene Kurve, mg verschiedener Wirkstoffe kann man nicht zusammenzählen.	Each compound has its own curve, mg of different compounds can't be added up.
+Schätzung mit Halbwertszeit {n} Tage, keine Messung.	Estimate with a half-life of {n} days, not a measurement.
+Durchgezogen: Verlauf. Gestrichelt: Prognose ohne weitere Dosis.	Solid: history. Dashed: forecast without another dose.
+Auslassen	Skip
+Weiteren Wirkstoff hinzufügen	Add another compound
+Zwei Wirkstoffe gleichzeitig: Beide wirken über GLP-1, Nebenwirkungen können sich verstärken. Dazu gibt es keine Studien.	Two compounds at once: both act via GLP-1, side effects can add up. There are no studies on this.
+Mehr dazu	Learn more
+Seit {n}	Since {n}
+. Die App erinnert dich nicht an Injektionen, solange die Pause läuft.	. The app won't remind you about injections while the break is running.
+Pause beenden	End break
+Dosis bewusst ausgelassen	Dose skipped on purpose
+Bericht (PDF)	Report (PDF)
+Spritzen, Gewicht und Befinden zum Mitnehmen	Injections, weight and wellbeing to take along
+Halbwertszeit Reta	Half-life Reta
+Halbwertszeit {n}	Half-life {n}
+Bis	Until
+Grund	Reason
+Ausgelassen	Skipped
+Kein aktives {n}-Vial. Leg eins an, dann zieht die App jede Dosis ab und zeigt die Einheiten.	No active {n} vial. Add one and the app deducts every dose and shows the units.
+Auslassen oder Pause	Skip or break
+Eine Dosis	One dose
+Ende (optional)	End (optional)
+Ohne Enddatum	No end date
+Keine Angabe	Not specified
+Das Ende muss nach dem Beginn liegen.	The end must be after the start.
+Eingetragen. Nächste {n}.	Logged. Next {n}.
+Pause eingetragen	Break logged
+Beginn	Start
+Für mehrere Tage oder Wochen ohne Spritze. Solange die Pause läuft, gibt es keine Erinnerung und nichts ist „überfällig“. Am Ende erinnert dich die App.	For several days or weeks without injecting. While the break is running there are no reminders and nothing is “overdue”. At the end the app reminds you.
+Du lässt eine fällige Dosis bewusst aus, z. B. bei einem Intervall-Plan. Die nächste Fälligkeit verschiebt sich um ein Intervall.	You skip a due dose on purpose, e.g. on an interval plan. The next due date moves by one interval.
+Pause heute beenden?	End break today?
+Pause beendet. Die nächste Injektion ist jetzt fällig.	Break ended. Your next injection is now due.
+Das bisherige aktive {n} wird damit abgeschlossen.	This closes your current active {n}.
+Kommt als weiterer Wirkstoff neben dein aktives Vial. Beim Eintragen wählst du, woraus du spritzt.	Added as another compound next to your active vial. When logging you choose which one you injected from.
+Dosis: klein anfangen	Dose: start low
+Langsam steigern, jeder reagiert anders	Increase slowly, everyone reacts differently
+Niedrig starten.	Start low.
+In den Studien wurde mit einer kleinen Dosis begonnen und dann etwa alle 4 Wochen in kleinen Schritten erhöht. Die Community auf Reddit rät genauso: klein anfangen, langsam steigern.	In the studies, people started with a small dose and then increased in small steps about every 4 weeks. The Reddit community advises the same: start low, go slow.
+Erst steigern, wenn du die Dosis gut verträgst.	Only increase once you tolerate the dose well.
+Nebenwirkungen sind meist direkt nach einer Steigerung am stärksten.	Side effects are usually strongest right after an increase.
+Mehr ist nicht besser.	More is not better.
+Wenn Appetit und Gewicht sich gut entwickeln, bleiben viele länger auf derselben Dosis. Zu schnelles Abnehmen kostet Muskeln.	If appetite and weight are going well, many stay on the same dose for longer. Losing weight too fast costs muscle.
+Jeder reagiert anders.	Everyone reacts differently.
+Gewicht, Alter, Vorerkrankungen und Medikamente spielen mit. Was bei anderen klappt, muss bei dir nicht passen. Es ist deine Entscheidung, am besten ärztlich begleitet.	Weight, age, pre-existing conditions and medication all play a role. What works for others doesn't have to work for you. It's your decision, ideally with medical supervision.
+Die App nennt bewusst keine mg-Werte. Sie hilft dir aber, deine Reaktion zu sehen: Dosis im Verlauf, Wirkstoffkurve, Gewichtstempo und Check-in zeigen, wie es dir nach einer Steigerung geht.	The app deliberately gives no mg values. But it helps you see your reaction: dose history, compound curve, weight-loss pace and check-in show how you're doing after an increase.
+Reta, Tirz und Sema	Reta, Tirz and Sema
+Unterschiede, Wechsel und Kombinieren	Differences, switching and combining
+z. B. Ozempic, Wegovy	e.g. Ozempic, Wegovy
+Wirkt über GLP-1. Zugelassen und verschreibungspflichtig. Halbwertszeit etwa 7 Tage, einmal pro Woche.	Acts via GLP-1. Approved and prescription-only. Half-life about 7 days, once a week.
+z. B. Mounjaro	e.g. Mounjaro
+Wirkt über GLP-1 und GIP. Zugelassen und verschreibungspflichtig. Halbwertszeit etwa 5 Tage, einmal pro Woche.	Acts via GLP-1 and GIP. Approved and prescription-only. Half-life about 5 days, once a week.
+noch ohne Handelsnamen	no brand name yet
+Wirkt über GLP-1, GIP und Glukagon. Noch nicht zugelassen, nur in Studien. Halbwertszeit etwa 6 Tage, einmal pro Woche.	Acts via GLP-1, GIP and glucagon. Not yet approved, only in studies. Half-life about 6 days, once a week.
+Am häufigsten ist der Wechsel, z. B. von Sema oder Tirz auf Reta. Meist ersetzt der neue Wirkstoff den alten am nächsten fälligen Tag, statt beides zu nehmen.	Switching is the most common case, e.g. from Sema or Tirz to Reta. Usually the new compound replaces the old one on the next due day, instead of taking both.
+Reta wirkt stärker. Deshalb beim Wechsel wieder niedrig anfangen und langsam steigern, nicht einfach „die gleiche Dosis“ nehmen.	Reta is stronger. So when switching, start low again and increase slowly, don't just take “the same dose”.
+In der App ein Vial mit dem neuen Wirkstoff anlegen. Die Kurve zeigt dann, wie der alte Wirkstoff ausläuft.	In the app, add a vial with the new compound. The curve then shows how the old compound wears off.
+Manche nehmen zwei Wirkstoffe gleichzeitig. Dazu gibt es	Some people take two compounds at the same time. There are
+keine Studien	no studies
+. Alle drei wirken über GLP-1, Wirkung und Nebenwirkungen addieren sich: mehr Übelkeit und Erbrechen, Flüssigkeitsmangel, höheres Risiko für Bauchspeicheldrüse und Gallenblase, schnellerer Muskelverlust.	on this. All three act via GLP-1, effects and side effects add up: more nausea and vomiting, dehydration, higher risk for the pancreas and gallbladder, faster muscle loss.
+Nie im selben Vial oder in derselben Spritze mischen.	Never mix them in the same vial or syringe.
+Ob die Wirkstoffe zusammen stabil bleiben, ist unklar, und du weißt nicht mehr, wie viel du von was spritzt.	It's unclear whether the compounds stay stable together, and you no longer know how much of what you're injecting.
+Getrennt aufziehen, an zwei verschiedenen Stellen spritzen.	Draw up separately, inject at two different sites.
+Die Wirkungen zählen zusammen. Kommt ein zweiter Wirkstoff dazu, niedrig beginnen und nicht beide gleichzeitig steigern.	The effects add up. When a second compound is added, start low and don't increase both at the same time.
+Mit Ärztin oder Arzt besprechen und die Warnzeichen unter „Sofort zum Arzt“ besonders ernst nehmen.	Discuss it with a doctor and take the warning signs under “See a doctor right away” especially seriously.
+In der App: Plus neben dem aktiven Vial tippen und den zweiten Wirkstoff anlegen. Jeder bekommt eine eigene Farbe, eine eigene Kurve und eine Legende, beim Eintragen wählst du, was du gespritzt hast.	In the app: tap the plus next to the active vial and add the second compound. Each gets its own colour, its own curve and a legend, and when logging you choose what you injected.
+Wechseln	Switching
+Kombinieren	Combining
+Verlaufsbericht	Progress report
+Ausgelassen oder Pause	Skipped or break
+nicht erlaubt.	is not allowed.
+: haltbar bis	: use by
+, nimm weniger.	, go lighter.
+kg und wieder bei	kg and back at
+kg und sauber	kg and clean
+kg mit	kg with
+mg in	mg in
+6 bis 10	6 to 10
+8 bis 12	8 to 12
+von 3	of 3
+mg am	mg on
+kcal heute verbrannt	kcal burned today
+, etwa	, about
+kg bewegt	kg moved
+, dann	, then
+(leicht)	(light)
+z. B. 1994	e.g. 1994
+kcal und	kcal and
+kcal verbrannt	kcal burned
+, haltbar bis	, use by
+, aktiv	, active
+, abgeschlossen	, finished
+, andere	, others
+z. B. 2	e.g. 2
+kg weniger in	kg less in
+kg fettfrei	kg lean
+fehlt.	is missing.
+km gespeichert,	km saved,
+min, ca.	min, approx.
+z. B. 200	e.g. 200
+anmelden.	and sign in.
+4 mm: senkrecht	4 mm: straight
+8 bis 13 mm:	8 to 13 mm:
+nicht zugelassen	not approved
+, viele	, plenty
+, nur sanft schwenken oder stehen lassen, bis alles klar ist.	, just swirl gently or let it stand until everything is clear.
+= mg pro ml	= mg per ml
+nehmen.	.
+hinten.	back.
+mg) sind das	mg) that is
+senkrecht ganz einstechen.	insert straight all the way.
+umdrehen,	upside down,
+an der	on the
+gemischt nicht	once mixed, don't
+bei 5 mg/ml sind das 1 mg	at 5 mg/ml that is 1 mg
+praktisch unterwegs	handy on the go
+einsetzen,	insert,
+abgeben, bis ein	release until a
+voll da	full of energy
+einmal tippen leicht, zweimal stark	tap once mild, twice severe
+heute erledigt	done today
+(stark)	(severe)
+kcal gegessen	kcal eaten
+erstellt am	created on
+davon stark	of which severe
+heute	today
+morgen	tomorrow
+gestern	yesterday
+frei	free
+jetzt	now
+weiblich	female
+mittel	medium
+schneller	faster
+langsamer	slower
+sanft	gently
+nicht	don't
+stark	severe
+kaum	barely
+schlecht	poor
+langsam	slowly
+deinem	your
+gespeichert	saved
+letzte	last
+aufziehen	draw up
+wegklopfen	tap away
+einfrieren	freeze
+aktiv	active
+abgeschlossen	finished
+bis	to
+von	of
+Heute übersprungen	Skipped today
+Doch machen	Do it after all
+Besetzt	Taken
+Alternative, gleiche Muskeln	Alternative, same muscles
+Später machen, ans Ende schieben	Do it later, move to the end
+Gerät besetzt?	Machine taken?
+: Was möchtest du machen?	: what would you like to do?
+Heute überspringen	Skip today
+Übung getauscht	Exercise swapped
+Ans Ende geschoben	Moved to the end
+Noch kein Satz abgehakt	No set ticked off yet
+Tipp nach jedem Satz auf den Haken, dann zählt die App mit. Hast du schon trainiert, kannst du alle Sätze auf einmal als geschafft speichern.	Tap the tick after each set and the app keeps count. If you've already trained, you can save all sets as done at once.
+Alle Sätze als geschafft speichern	Save all sets as done
+Weiter trainieren	Keep training
+Lesen ist in	Reading in
+von 9 Freigaben)	of 9 permissions)
+von 9 Freigaben	of 9 permissions
+Schritte sind noch nicht freigegeben. Tipp auf „	Steps aren't allowed yet. Tap “
+“ und erlaube Schritte.	” and allow steps.
+. Liest Gewicht und Körperfett, z. B. von deiner Waagen-App, und deine Schritte.	. Reads weight and body fat, e.g. from your scale app, and your steps.
+Schritte	Steps
+Zählen nicht zu den Kalorien (Einstellungen).	Not counted towards calories (settings).
+{n} Schritte über deinem Alltag	{n} steps above your everyday activity
+Kalorien zählen ab {n} Schritten, darunter ist es normaler Alltag.	Calories count from {n} steps, below that it's normal everyday activity.
+Schritte aus Health mitzählen	Count steps from Health
+Alltagsschritte ohne Extra-Kalorien	Everyday steps without extra calories
+{n} Schritte	{n} steps
+heute, ca.	today, approx.
+Offener Code, mitmachen erwünscht	Open code, contributions welcome
+Nicht kommerzielles Projekt ohne Gewinnabsicht. Der Code ist offen unter GPL-3.0. Fehler, Ideen und Übersetzungen gern auf GitHub.	Non-commercial, non-profit project. The code is open under GPL-3.0. Bugs, ideas and translations are welcome on GitHub.
+Am einfachsten kostenlos mit Google Gemini: auf aistudio.google.com/apikey einen Schlüssel erstellen und unter „KI verbinden“ einfügen. Ohne Schlüssel: „KI-Antwort“ nutzen und die Antwort von Claude, ChatGPT oder Gemini einfügen.	The easiest is free with Google Gemini: create a key at aistudio.google.com/apikey and paste it under “Connect AI”. Without a key: use “AI answer” and paste the answer from Claude, ChatGPT or Gemini.
+Verbunden mit {n}	Connected to {n}
+Für Foto und Chat, z. B. kostenlos mit Google Gemini	For photo and chat, e.g. free with Google Gemini
+Am einfachsten mit Google Gemini: kostenloser Schlüssel über Google AI Studio, bis zu einem Tageslimit. Oder Anthropic Claude mit eigenem Guthaben. Der Schlüssel bleibt nur auf diesem Gerät.	Easiest with Google Gemini: a free key from Google AI Studio, up to a daily limit. Or Anthropic Claude with your own credit. The key stays only on this device.
+Für Foto und Chat braucht die App einen eigenen API-Schlüssel. Den legst du einmal in den Einstellungen ab.	For photo and chat the app needs your own API key. You add it once in the settings.
+Kostenlos mit Google Gemini:	Free with Google Gemini:
+Auf aistudio.google.com/apikey mit deinem Google-Konto anmelden.	Sign in at aistudio.google.com/apikey with your Google account.
+„API-Schlüssel erstellen“ tippen und kopieren.	Tap “Create API key” and copy it.
+Der Schlüssel darf die Gemini-API nicht nutzen. Erstell ihn in Google AI Studio neu.	This key isn't allowed to use the Gemini API. Create a new one in Google AI Studio.
+Das kostenlose Limit ist gerade erreicht. Warte etwas oder versuch es morgen wieder.	The free limit has been reached for now. Wait a bit or try again tomorrow.
+Gemini ist in deinem Land gerade nicht verfügbar.	Gemini isn't available in your country right now.
+Zu viele Anfragen gerade. Versuch es gleich noch mal.	Too many requests right now. Try again in a moment.
+Gemini hat die Anfrage abgelehnt. Versuch es anders formuliert.	Gemini declined the request. Try wording it differently.
+öffnen und mit deinem Google-Konto anmelden.	and sign in with your Google account.
+Auf „API-Schlüssel erstellen“ (Create API key) tippen und den Schlüssel kopieren.	Tap “Create API key” and copy the key.
+Google AI Studio öffnen	Open Google AI Studio
+Verbunden mit {n}. Foto, Essens-Chat und Sport-Chat sind an.	Connected to {n}. Photo, food chat and exercise chat are on.
+Kostenlos bis zu einem Tageslimit, nur ein Google-Konto nötig. Wichtig: Im kostenlosen Tarif darf Google deine Eingaben und Fotos zur Verbesserung seiner Produkte nutzen. Schick also nichts, was du nicht teilen willst.	Free up to a daily limit, you only need a Google account. Important: on the free tier Google may use your inputs and photos to improve its products. So don't send anything you don't want to share.
+Findet die App das Modell nicht, sucht sie automatisch ein passendes.	If the app can't find the model, it picks a suitable one automatically.
+Der Schlüssel bleibt nur auf diesem Gerät und wird direkt an {n} geschickt. Behandle ihn wie ein Passwort.	The key stays only on this device and is sent directly to {n}. Treat it like a password.
+Antworte nur mit OK.	Reply only with OK.
+Kein passendes Gemini-Modell gefunden.	No suitable Gemini model found.
+Verbunden mit {n}. Foto, Chat und Sport-Chat sind jetzt an.	Connected to {n}. Photo, chat and exercise chat are now on.
+KI (Foto, Chat): Nur wenn du einen eigenen API-Schlüssel einträgst, gehen Text oder Foto direkt an Google (Gemini) oder Anthropic (Claude). Im kostenlosen Gemini-Tarif darf Google die Eingaben zur Verbesserung seiner Produkte nutzen.	AI (photo, chat): only if you enter your own API key, text or photo go directly to Google (Gemini) or Anthropic (Claude). On the free Gemini tier Google may use the inputs to improve its products.
+Am einfachsten mit Google Gemini: kostenloser Schlüssel über Google AI Studio, bis zu einem Tageslimit. Oder OpenAI bzw. Anthropic Claude mit eigenem Guthaben. Der Schlüssel bleibt nur auf diesem Gerät.	Easiest with Google Gemini: a free key from Google AI Studio, up to a daily limit. Or OpenAI or Anthropic Claude with your own credit. The key stays only on this device.
+Kein Guthaben. Lade bei OpenAI unter Billing etwas auf.	No credit. Add some under Billing at OpenAI.
+auf „Create new secret key“ tippen und den Schlüssel kopieren.	tap “Create new secret key” and copy the key.
+OpenAI-Plattform öffnen	Open OpenAI platform
+Ein ChatGPT-Abo deckt das nicht ab. Der Schlüssel läuft über ein eigenes Guthaben bei OpenAI. Das günstige Standardmodell kostet meist nur Cent-Beträge im Monat.	A ChatGPT subscription doesn't cover this. The key runs on your own credit with OpenAI. The cheap default model usually costs just cents a month.
+Kein passendes Modell gefunden.	No suitable model found.
+KI (Foto, Chat): Nur wenn du einen eigenen API-Schlüssel einträgst, gehen Text oder Foto direkt an Google (Gemini), OpenAI oder Anthropic (Claude). Im kostenlosen Gemini-Tarif darf Google die Eingaben zur Verbesserung seiner Produkte nutzen.	AI (photo, chat): only if you enter your own API key, text or photo go directly to Google (Gemini), OpenAI or Anthropic (Claude). On the free Gemini tier Google may use the inputs to improve its products.
+Steigere die Laufzeit pro Woche um höchstens etwa 10 %: diese Woche bis ca. {n} min.	Increase your weekly running time by about 10 % at most: this week up to approx. {n} min.
+Alle	All
+Aktive Zeit	Active time
+Gesamtzeit	Total time
+Laufstrecke auf der Karte	Running route on the map
+© OpenStreetMap-Mitwirkende	© OpenStreetMap contributors
+Ohne Karte	Without map
+Karte zeigen	Show map
+Die Karte lädt Kartenbilder von OpenStreetMap. Dabei erfährt OpenStreetMap, in welcher Gegend die Strecke liegt.	The map loads map images from OpenStreetMap. OpenStreetMap then learns which area the route is in.
+Strecke	Route
+Dieser Monat	This month
+Dieses Jahr	This year
+Monat	Month
+Jahr	Year
+{n} Höhenmeter	{n} m elevation gain
+{n} kcal	{n} kcal
+von {n} km	of {n} km
+Laufziele	Running goals
+Festlegen	Set
+Leg eigene Ziele in Kilometern fest, z. B. 15 km pro Woche oder 500 km im Jahr. Die App zeigt dir, wie weit du bist.	Set your own goals in kilometres, e.g. 15 km per week or 500 km per year. The app shows how far along you are.
+In Kilometern. Leer oder 0 heißt: kein Ziel.	In kilometres. Empty or 0 means no goal.
+Pro Monat	Per month
+Pro Jahr	Per year
+Ziele gespeichert	Goals saved
+Dein Tempo ist in den letzten Läufen gleich geblieben.	Your pace has stayed the same in your recent runs.
+Deine letzten 5 Läufe waren im Schnitt {n} Sekunden pro Kilometer schneller als die 5 davor.	Your last 5 runs were on average {n} seconds per kilometre faster than the 5 before.
+Deine letzten 5 Läufe waren im Schnitt {n} Sekunden pro Kilometer langsamer als die 5 davor. Das ist normal, z. B. bei lockeren Läufen.	Your last 5 runs were on average {n} seconds per kilometre slower than the 5 before. That's normal, e.g. with easy runs.
+Deine Entwicklung	Your progress
+Ø Tempo pro Lauf (min/km, weiter unten ist schneller)	Avg pace per run (min/km, lower is faster)
+Distanz pro Lauf (km)	Distance per run (km)
+{n} Läufe	{n} runs
+Alle Läufe	All runs
+Gesamtzeit mit Pausen: {n}	Total time incl. breaks: {n}
+Karte im Laufbereich: Nur wenn du sie einschaltest, lädt die App Kartenbilder von OpenStreetMap für die Gegend deiner Strecke.	Map in the running section: only if you turn it on, the app loads map images from OpenStreetMap for the area of your route.
+KW {n}	W{n}
+Steigung {n}	Incline {n}
+App-Updates (Android): Die App fragt höchstens zweimal am Tag bei GitHub nach einer neuen Version. Dabei wird nichts von dir übertragen. Abschaltbar in den Einstellungen.	App updates (Android): at most twice a day the app asks GitHub whether there is a new version. Nothing about you is sent. Can be turned off in the settings.
+Update auf Version {n} verfügbar	Update to version {n} available
+Deine Daten bleiben erhalten.	Your data stays.
+Jetzt aktualisieren	Update now
+Du hast die neueste Version ({n}).	You have the latest version ({n}).
+MB)	MB)
+Wird an Android übergeben …	Handing over to Android …
+Wird heruntergeladen …	Downloading …
+Bitte die App solange offen lassen.	Please keep the app open until then.
+Tippe im Fenster von Android auf	In the Android window, tap
+Aktualisieren	Update
+Installieren	Install
+. Danach schließt sich OpenReta kurz, öffne die App einfach wieder.	. OpenReta then closes briefly, just open the app again.
+Was ist neu	What's new
+Android fragt einmalig, ob OpenReta Updates installieren darf. Tippe auf	Android asks once whether OpenReta may install updates. Tap
+Erlauben	Allow
+Aus dieser Quelle zulassen	Allow from this source
+ein und kehre dann hierher zurück.	and then come back here.
+Herunterladen und installieren	Download and install
+Die Datei kommt direkt von GitHub. Android installiert sie nur, wenn sie vom selben Entwickler signiert ist wie deine App. Deine Daten bleiben erhalten, eine Sicherung vorher schadet trotzdem nicht.	The file comes straight from GitHub. Android only installs it if it is signed by the same developer as your app. Your data stays, but a backup beforehand never hurts.
+App-Update	App update
+Update installiert	Update installed
+Download fehlgeschlagen. Prüfe die Internetverbindung und versuche es erneut.	Download failed. Check your internet connection and try again.
+Update abgebrochen. Du kannst es jederzeit wieder starten.	Update cancelled. You can start it again at any time.
+Android hat das Update abgelehnt, weil die Signatur nicht passt. Lade die APK dann einmal von GitHub und installiere sie von Hand.	Android rejected the update because the signature does not match. In that case, download the APK from GitHub once and install it by hand.
+Die Download-Adresse ist ungültig.	The download address is invalid.
+Das Installationsfenster von Android ließ sich nicht öffnen.	The Android install window could not be opened.
+Android konnte das Update nicht installieren. Lade die APK notfalls von GitHub und installiere sie von Hand.	Android could not install the update. If needed, download the APK from GitHub and install it by hand.
+Keine Verbindung zu GitHub. Später nochmal versuchen.	No connection to GitHub. Try again later.
+App-Updates	App updates
+Automatisch nach Updates suchen	Check for updates automatically
+Jetzt nach Updates suchen	Check for updates now
+. Die App fragt höchstens zweimal am Tag bei GitHub nach einer neuen Version. Dabei werden keine Daten von dir übertragen.	. At most twice a day the app asks GitHub for a new version. No data about you is sent.
+Installiert: {n}	Installed: {n}
+Neu: {n}	New: {n}
+Tippe im Fenster von Android auf „Aktualisieren“ oder „Installieren“. Danach schließt sich OpenReta kurz, öffne die App einfach wieder.	In the Android window, tap “Update” or “Install”. OpenReta then closes briefly, just open the app again.
+Eingetragen: {n}. Nächste {m}.	Logged: {n}. Next {m}.
+danach {n} mg drin	{n} mg left after
+Eine Injektion mit {n} mg	One injection of {n} mg
+Altes {n}	Old {n}
+Neues {n}	New {n}
+Auf zwei Vials aufgeteilt	Split across two vials
+Nicht aufteilen	Don't split
+Die Einheiten sind getrennt gerechnet, weil die Mischung in beiden Vials verschieden sein kann.	Units are worked out separately, because the mix can differ between the two vials.
+Im Vial sind nur noch {n} mg	Only {n} mg left in the vial
+Die fehlenden {n} mg aus einem neuen Vial nehmen?	Take the missing {n} mg from a new vial?
+Aufteilen	Split
+Nein	No
+Im alten Vial sind noch {n} mg	{n} mg still left in the old vial
+Gemischt am {n}	Mixed on {n}
+Zuerst diesen Rest nehmen und nur den Unterschied aus dem neuen Vial?	Use up this rest first and take only the difference from the new vial?
+Rest zuerst	Rest first
+Ist leer	It's empty
+Altes Vial als leer markiert	Old vial marked as empty
+Neues Vial für den Rest	New vial for the rest
+Nach dem Speichern geht es mit deiner Injektion weiter.	After saving, you'll continue with your injection.
+Zurück zur Injektion	Back to the injection
+Person 1	Person 1
+Erst das laufende Training beenden.	Finish the current workout first.
+Passt nicht in eine {n}-E-Spritze	Doesn't fit in a {n} U syringe
+{n}× aufziehen	draw up {n}×
+{n}-E-Spritze	{n} U syringe
+Spritzengröße	Syringe size
+Striche alle {n} E	Marks every {n} U
+{n} E liegt zwischen	{n} U is between
+und {n}	and {n}
+ml (U-100), Konzentration	ml (U-100), concentration
+Personen ({n})	People ({n})
+Weitere Person hinzufügen	Add another person
+Personen	People
+Für {n}	For {n}
+am Spritztag	on injection day
+an Tag {n}	on day {n}
+vom Spritztag bis Tag {n}	from injection day to day {n}
+an Tag {n} bis	on day {n} to
+Deine Muster	Your patterns
+Noch {n} Check-ins, dann zeigt die App hier, an welchen Tagen nach der Spritze und nach Dosiserhöhungen du Beschwerden hattest.	{n} more check-ins, then the app shows here on which days after the injection and after dose increases you had symptoms.
+Bisher kein deutliches Muster. Je mehr Check-ins, desto genauer.	No clear pattern yet. The more check-ins, the more accurate.
+Meist {n} nach der Spritze	Mostly {n} after the injection
+({n} von {m} Mal)	({n} of {m} times)
+Erhöhung auf {n} mg	Increase to {n} mg
+Danach mehr Beschwerden: Ø {n} pro Tag	More symptoms afterwards: avg {n} per day
+statt {n}	instead of {n}
+Nach {n} Tagen wieder wie vorher.	Back to before after {n} days.
+In der Woche danach nicht wieder wie vorher.	Not back to before within the following week.
+Danach nicht mehr Beschwerden als vorher.	No more symptoms afterwards than before.
+Vorher	Before
+Danach	After
+Weniger Beschwerden als am Anfang	Fewer symptoms than at the start
+Mehr Beschwerden als am Anfang	More symptoms than at the start
+Erste zwei Wochen Ø {n} pro Tag	First two weeks avg {n} per day
+letzte zwei Wochen Ø {n}	last two weeks avg {n}
+Am kleinsten {n}	Lowest {n}
+am größten {n}	highest {n}
+Nur deine eigenen Einträge gezählt, keine medizinische Bewertung. Starke oder anhaltende Beschwerden ärztlich abklären.	Only your own entries are counted, no medical assessment. Have strong or lasting symptoms checked by a doctor.
+Aktiv	Active
+Wer ist dran?	Who's up?
+Personen verwalten	Manage people
+Zuletzt {n}	Last {n}
+{n} bearbeiten	Edit {n}
+Nimmt noch jemand mit, zum Beispiel aus demselben Vial? Jede Person hat eigene Injektionen, eigenen Spiegel, Gewicht, Essen, Training und Spritzstellen. Vials, Pens und der Rechner sind gemeinsam, jede Dosis wird vom selben Vial abgezogen.	Does someone else take it too, for example from the same vial? Each person has their own injections, level, weight, food, training and injection sites. Vials, pens and the calculator are shared, every dose is taken from the same vial.
+Person hinzufügen	Add person
+Health Connect, Apple Health und Schritte gelten nur für die erste Person, weil sie vom Handy kommen.	Health Connect, Apple Health and steps only apply to the first person, because they come from the phone.
+Anlegen und wechseln	Create and switch
+Ein paar Angaben, damit Ziele und Startwerte passen. Alles bleibt auf diesem Handy.	A few details so goals and starting values fit. Everything stays on this phone.
+Person bearbeiten	Edit person
+Farbe	Colour
+Die aktive Person kann nicht gelöscht werden. Erst zu einer anderen wechseln.	The active person can't be deleted. Switch to someone else first.
+Person und ihre Einträge gelöscht	Person and their entries deleted
+Person wechseln, aktiv: {n}	Switch person, active: {n}
+Jetzt aktiv: {n}	Now active: {n}
+Wechseln	Switch
+Noch keine Injektion	No injection yet
+CJC-1295 mit DAC	CJC-1295 with DAC
+CJC-1295 ohne DAC	CJC-1295 without DAC
+Abnehmen (GLP-1 und Co.)	Weight loss (GLP-1 and co.)
+Wachstumshormon-Achse	Growth hormone axis
+Regeneration	Recovery
+Weitere	Other
+Eigene	Your own
+Für {n} gibt es keine verlässliche Halbwertszeit, deshalb keine Kurve. Injektionen, Vial und Einheiten werden trotzdem erfasst.	There is no reliable half-life for {n}, so no curve. Injections, vial and units are still tracked.
+Metrisch	Metric
+Imperial	Imperial
+Maßeinheiten	Units
+Sprache und Einheiten	Language and units
+Überspringen, später eintragen	Skip, fill in later
+Bitte dein Gewicht eintragen oder auf „Überspringen“ tippen.	Please enter your weight or tap "Skip".
+kurz, keine Kurve	short, no curve
+Eigenes	Own
+Peptid suchen, z. B. BPC oder Tesa	Search peptide, e.g. BPC or Tesa
+Peptid suchen	Search peptide
+Nichts gefunden. Unter „Eigene“ kannst du es selbst anlegen.	Nothing found. You can add it yourself under "Your own".
+Halbwertszeit etwa {n} Tage, die App zeichnet eine Spiegel-Kurve.	Half-life about {n} days, the app draws a level curve.
+Wirkt nur Minuten bis Stunden: keine Spiegel-Kurve, aber Tagebuch, Vial-Menge und Einheiten.	Acts only for minutes to hours: no level curve, but diary, vial amount and units.
+Keine verlässlichen Daten zur Halbwertszeit: keine Spiegel-Kurve. In den Einstellungen kannst du selbst eine eintragen.	No reliable half-life data: no level curve. You can enter one yourself in the settings.
+Eigenes Peptid	Your own peptide
+Anlegen	Create
+Für alles, was nicht in der Liste steht. Ohne Halbwertszeit zeichnet die App keine Kurve, erfasst aber Injektionen, Vial-Menge und Einheiten.	For anything not on the list. Without a half-life the app draws no curve, but tracks injections, vial amount and units.
+z. B. Retatrutide + Cagri	e.g. Retatrutide + Cagri
+Halbwertszeit (optional)	Half-life (optional)
+Bitte einen Namen eingeben.	Please enter a name.
+z. B. 10, 30 oder 50	e.g. 10, 30 or 50
+Welches Peptid?	Which peptide?
+von {n}	of {n}
+Wirkstoff im Vial	Amount in vial
+Speichern hat nicht geklappt. Bitte Daten sichern und uns den Fehler melden.	Saving didn't work. Please back up your data and report the error.
+App-Updates (Android): Beim Öffnen fragt die App höchstens alle 30 Minuten bei GitHub nach einer neuen Version. Dabei wird nichts von dir übertragen. Abschaltbar in den Einstellungen.	App updates (Android): when opened, the app asks GitHub for a new version at most every 30 minutes. Nothing about you is sent. Can be turned off in the settings.
+. Beim Öffnen fragt die App höchstens alle 30 Minuten bei GitHub nach einer neuen Version. Dabei werden keine Daten von dir übertragen.	. When opened, the app asks GitHub for a new version at most every 30 minutes. No data about you is sent.
+Noch keine Einträge	No entries yet
+vor {n} Tagen	{n} days ago
+Daten sichern	Back up data
+Zuletzt gesichert {n}	Last backup {n}
+Noch nie gesichert	Never backed up
+In {n} speichern	Save to {n}
+Im Teilen-Menü „In Dateien sichern“ und dann iCloud Drive wählen.	In the share menu, choose "Save to Files" and then iCloud Drive.
+Im Teilen-Menü „Drive“ antippen und speichern. Geht auch mit Dropbox, E-Mail oder WhatsApp an dich selbst.	In the share menu, tap "Drive" and save. Also works with Dropbox, email or WhatsApp to yourself.
+Öffnet das Teilen-Menü deines Geräts.	Opens your device's share menu.
+Auf dem Handy speichern	Save on this phone
+Als Datei, zum Beispiel im Ordner „Downloads“.	As a file, for example in the "Downloads" folder.
+Fotos mitsichern ({n})	Include photos ({n})
+Automatisch in {n} sichern	Back up to {n} automatically
+Sicherung laden	Load backup
+Datei aus Drive, iCloud, Downloads oder E-Mail auswählen. Du siehst vorher, was drin ist.	Pick the file from Drive, iCloud, Downloads or email. You'll see what's in it first.
+Laden rückgängig machen (Stand {n})	Undo loading (state from {n})
+Tabelle für Excel (CSV)	Spreadsheet for Excel (CSV)
+Fotos werden gesammelt …	Collecting photos …
+Sicherung übergeben. Speicher sie im Menü ab.	Backup handed over. Save it in the menu.
+Teilen ging nicht. Versuch „Auf dem Handy speichern“.	Sharing didn't work. Try "Save on this phone".
+Sicherung gespeichert	Backup saved
+Nicht gespeichert	Not saved
+Den Stand von vor dem Laden zurückholen?	Bring back the state from before loading?
+Zurückholen	Bring back
+Alter Stand zurückgeholt	Previous state restored
+Das ging nicht.	That didn't work.
+Das ist keine gültige Sicherung.	That's not a valid backup.
+Das ist keine Sicherung dieser App.	That's not a backup from this app.
+Sicherung vom {n}	Backup from {n}
+Ersetzt die Daten auf diesem Handy. Der jetzige Stand wird vorher zwischengespeichert, du kannst das Laden also rückgängig machen.	Replaces the data on this phone. The current state is kept aside first, so you can undo the loading.
+Jetzt wiederherstellen	Restore now
+Sicherung geladen	Backup loaded
+Letzte Sicherung {n}	Last backup {n}
+Deine Daten sind noch nicht gesichert	Your data isn't backed up yet
+Alles liegt nur auf diesem Handy. Eine Sicherung dauert zwei Tipps.	Everything is only on this phone. A backup takes two taps.
+Jetzt sichern	Back up now
+Sichern und wiederherstellen	Back up and restore
+, automatisch an	, automatic on
+
+{n} Injektion	{n} injection
+{n} Injektionen	{n} injections
+{n} Mahlzeit	{n} meal
+{n} Mahlzeiten	{n} meals
+{n} Messung	{n} measurement
+{n} Messungen	{n} measurements
+{n} Training	{n} workout
+{n} Trainings	{n} workouts
+{n} Vial	{n} vial
+{n} Vials	{n} vials
+{n} Foto	{n} photo
+{n} Fotos	{n} photos
+Zuletzt gesichert heute	Last backup today
+Zuletzt gesichert gestern	Last backup yesterday
+Letzte Sicherung heute	Last backup today
+Letzte Sicherung gestern	Last backup yesterday
+An	On
+Wiederherstellen	Restore
+Sicherung	Backup

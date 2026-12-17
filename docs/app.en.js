@@ -1611,7 +1611,7 @@ function onboarding() {
 function settingsSheet() {
   const p = D.profile || {}, s = D.settings, g = D.goals;
   const fields = [
-    {type: 'html', html: `<button class="gstart" id="openGuide" style="margin-bottom:6px"><span class="stepico" style="--c:var(--teal);width:46px;height:46px">${ic('graduation-cap')}</span><div><b>Beginner's guide</b><span>Mixing, injecting, first weeks, warning signs</span></div>${ic('chevron-right')}</button><button class="gstart" id="openTour" style="margin-bottom:6px"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('map')}</span><div><b>App tour</b><span>Through all sections in 6 cards</span></div>${ic('chevron-right')}</button><button class="gstart" id="openBackup" style="margin-bottom:6px;--teal:#3d9cf0"><span class="stepico" style="--c:var(--fat);width:46px;height:46px">${ic('cloud')}</span><div><b>Cloud backup</b><span>${Backup.supported() ? (Backup.status().linked ? "Automatically active" : `With ${Backup.where()} verbinden`) : "Back up and restore"}</span></div>${ic('chevron-right')}</button><button class="gstart" id="openReport" style="margin-bottom:6px;--teal:#6166f5"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('file-heart')}</span><div><b>Report (PDF)</b><span>Injections, weight and wellbeing to take along</span></div>${ic('chevron-right')}</button>`},
+    {type: 'html', html: `<button class="gstart" id="openGuide" style="margin-bottom:6px"><span class="stepico" style="--c:var(--teal);width:46px;height:46px">${ic('graduation-cap')}</span><div><b>Beginner's guide</b><span>Mixing, injecting, first weeks, warning signs</span></div>${ic('chevron-right')}</button><button class="gstart" id="openTour" style="margin-bottom:6px"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('map')}</span><div><b>App tour</b><span>Through all sections in 6 cards</span></div>${ic('chevron-right')}</button><button class="gstart" id="openBackup" style="margin-bottom:6px;--teal:#3d9cf0"><span class="stepico" style="--c:var(--fat);width:46px;height:46px">${ic('cloud')}</span><div><b>Back up data</b><span>${D.settings.bkLast ? bkWhen(D.settings.bkLast, 'z') : "Never backed up"}${Backup.supported() && Backup.status().linked ? ", automatic on" : ''}</span></div>${ic('chevron-right')}</button><button class="gstart" id="openReport" style="margin-bottom:6px;--teal:#6166f5"><span class="stepico" style="--c:var(--ind);width:46px;height:46px">${ic('file-heart')}</span><div><b>Report (PDF)</b><span>Injections, weight and wellbeing to take along</span></div>${ic('chevron-right')}</button>`},
     {type: 'html', html: `<button class="gstart" id="openLang" style="margin-bottom:6px;--teal:#9d5cf0"><span class="stepico" style="--c:var(--vio);width:46px;height:46px">${ic('languages')}</span><div><b>Language and units</b><span>${LANGS.find(l => l[0] === LANG)?.[2] || ''} ${LANGS.find(l => l[0] === LANG)?.[1] || ''}, ${IMP() ? "Imperial" : "Metric"}</span></div>${ic('chevron-right')}</button>`},
     {type: 'html', html: "<div class=\"section-title\">Profile</div>"},
     {id: 'nm', l: "First name", type: 'text', v: p.name || ''}, {id: 'by', l: "Year of birth", v: p.birthYear || ''}, {id: 'sex', l: "Sex", type: 'select', v: p.sex || 'm', options: [['m', "Male"], ['w', "Female"]]},
@@ -1631,9 +1631,7 @@ function settingsSheet() {
     ...(WEB ? [] : [{type: 'html', html: `<p class="small mute" style="margin-top:-2px;margin-bottom:12px">Easiest with Google Gemini: a free key from Google AI Studio, up to a daily limit. Or OpenAI or Anthropic Claude with your own credit. The key stays only on this device.</p>`}]),
   ];
   formSheet({title: "Settings", fields, col: 'var(--ind)', extra: `<div class="section-title">Data</div>
-    <div class="two" style="margin-bottom:10px"><button class="btn ghost" style="--c:var(--teal)" id="exportJ">${ic('download')}Back up</button><button class="btn ghost" style="--c:var(--teal)" id="importJ">${ic('upload')}Load</button></div>
-    <button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="exportP" ${(D.photos || []).length ? '' : 'disabled'}>${ic('images')}Back up with photos</button>
-    <button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="exportC">${ic('table')}Export spreadsheet (CSV)</button>
+    <button class="btn" style="--c:var(--ind);margin-bottom:10px" id="openData">${ic('shield-check')}Back up and restore</button>
     <button class="btn ghost" style="--c:var(--pro);margin-bottom:10px" id="wipe">${ic('trash-2')}Delete all data</button>
     <div class="section-title">People</div>
     <button class="btn ghost" style="--c:var(--ind);margin-bottom:10px" id="openPeople">${ic('users')}${multiP() ? fmtN("People ({n})", D.people.length) : "Add another person"}</button>
@@ -1654,37 +1652,16 @@ function settingsSheet() {
     if (b.id === 'hcSync') { b.disabled = true; const r = await hcSyncAll(); toast(r.ok ? `To ${HCN} transferred (${r.msg} entries)` : `${HCN}: ` + r.msg); await hcPull(true); b.disabled = false; }
     if (b.id === 'hcOff') { D.settings.health = false; save(); $('#hcBox').innerHTML = hcBoxHtml(); icons(); }
   });
-  $('#exportJ').onclick = async () => { const ok = await Native.save(`OpenReta-backup-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...fullData(), session: null}, null, 1)); toast(ok ? "Backup saved" : "Not saved"); };
-  $('#importJ').onclick = importData;
-  $('#exportC').onclick = exportCsv;
-  $('#exportP').onclick = async () => {
-    toast("Collecting photos …");
-    const photosData = {};
-    for (const p of fullData().photos || []) { let u = await Photos.get(p.id).catch(() => null); if (u && !u.startsWith('data:')) u = await fetch(u).then(r => r.blob()).then(blobToDataUrl).catch(() => null); if (u) photosData[p.id] = u; }
-    const ok = await Native.save(`OpenReta-backup-with-photos-${toDateInput(Date.now())}.json`, 'application/json', JSON.stringify({...fullData(), session: null, photosData}));
-    toast(ok ? "Backup with photos saved" : "Not saved");
-  };
   $('#wipe').onclick = () => confirmSheet("Delete all data? This cannot be undone.", "Delete everything", () => { for (const p of fullData().photos || []) Photos.del(p.id); Native.cancel(1); Native.cancel(2); for (let n = 0; n < 8; n++) Native.cancel(40 + n); D = defaults(); splitPersons(); reminderKey = ''; commit(); onboarding(); });
   const og = $('#openGuide'); if (og) og.onclick = () => guideSheet();
   const oa = $('#openApi'); if (oa) oa.onclick = () => apiSheet();
   const ot = $('#openTour'); if (ot) ot.onclick = () => tourSheet(0);
   const ol = $('#openLang'); if (ol) ol.onclick = () => langSheet();
-  const ob = $('#openBackup'); if (ob) ob.onclick = () => backupSheet();
+  const ob = $('#openBackup'); if (ob) ob.onclick = () => dataSheet();
   const orp = $('#openReport'); if (orp) orp.onclick = () => reportSheet();
   const oab = $('#openAbout'); if (oab) oab.onclick = () => aboutSheet();
 }
-async function importData() {
-  const text = await Native.open(); if (!text) return;
-  let x; try { x = JSON.parse(text); } catch (e) { toast("This is not a valid backup."); return; }
-  if (!x || typeof x !== 'object' || !('inj' in x || 'weights' in x || 'foods' in x)) { toast("This is not a backup of this app."); return; }
-  confirmSheet(`Load backup? The current data will be replaced (${(x.inj || []).length} injections, ${(x.weights || []).length} measurements, ${(x.foods || []).length} meals${x.photosData ? `, ${Object.keys(x.photosData).length} Photos` : ''}).`, "Load", async () => {
-    const pd = x.photosData; delete x.photosData;
-    D = normalize(x); splitPersons(); regCustomCmps(); D.session = null; reminderKey = ''; planCache = {}; customCache = {};
-    if (pd) { for (const [id, url] of Object.entries(pd)) { try { const extra = await Photos.save(id, url); const meta = (D.photos || []).find(p => p.id === id); if (meta) { delete meta.asset; Object.assign(meta, extra || {}); } photoCache[id] = Promise.resolve(url); } catch (e) {} } }
-    D.photos = (D.photos || []).filter(p => !pd || pd[p.id] || true);
-    commit(); toast("Backup loaded");
-  }, 'var(--teal)');
-}
+function importData() { return restorePick(null); }
 async function exportCsv() {
   const q = v => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const n = v => v == null || v === '' ? '' : String(v).replace('.', ',');
@@ -4137,7 +4114,7 @@ function backupSheet() {
     sheet(`<div style="text-align:center"><span class="stepico" style="--c:var(--fat)">${ic('cloud')}</span></div><h2 class="sh" style="text-align:center;margin:10px 0 4px">Cloud backup</h2>
       <p class="mute" style="text-align:center">${WEB ? "In the web app your data is already in your Claude account and the same wherever you sign in." : "Here you can save your data as a file and load it again."}</p>
       <button class="btn" id="bkExp">${ic('download')}Backup as file</button><button class="btn ghost" style="margin-top:10px" id="bkImp">${ic('upload')}Load from file</button><button class="btn ghost" style="margin-top:10px" data-close>Done</button>`);
-    $('#bkExp').onclick = () => $('#exportJ') ? $('#exportJ').click() : Native.save(`OpenReta-backup-${toDateInput(Date.now())}.json`, 'application/json', backupJson()).then(ok => toast(ok ? "Backup saved" : "Not saved"));
+    $('#bkExp').onclick = () => Native.save(`OpenReta-backup-${toDateInput(Date.now())}.json`, 'application/json', backupJson()).then(ok => toast(ok ? "Backup saved" : "Not saved"));
     $('#bkImp').onclick = importData;
     return;
   }
@@ -4294,7 +4271,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.17';
+const APP_VERSION = '1.18';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Free, without ads, by users for users.</p>
@@ -4393,6 +4370,91 @@ document.addEventListener('click', e => {
   if (t.id === 'updCheckNow') { t.disabled = true; Upd.err = ''; updAuto(true).then(() => { t.disabled = false; updSheet(); }); }
 });
 
+/* ---------- Daten sichern und wiederherstellen: ein Ort, wenige Tipps ---------- */
+const bkName = photos => `OpenReta-backup-${toDateInput(Date.now())}${photos ? '-mit-Fotos' : ''}.json`;
+const bkCounts = x => [[(x.inj || []).length, "{n} injection", "{n} injections"], [(x.foods || []).length, "{n} meal", "{n} meals"], [(x.weights || []).length, "{n} measurement", "{n} measurements"], [(x.workouts || []).length, "{n} workout", "{n} workouts"], [(x.vials || []).length, "{n} vial", "{n} vials"], [x.photosData ? Object.keys(x.photosData).length : (x.photos || []).length, "{n} photo", "{n} photos"]].filter(c => c[0]);
+const bkCountText = x => bkCounts(x).map(([n, one, many]) => fmtN(n === 1 ? one : many, n)).join(', ') || "No entries yet";
+const bkAgo = t => Math.floor((dayStart(Date.now()) - dayStart(t)) / DAY);
+const bkWhen = (t, pre) => { const d = bkAgo(t); return d <= 0 ? (pre === 'z' ? "Last backup today" : "Last backup today") : d === 1 ? (pre === 'z' ? "Last backup yesterday" : "Last backup yesterday") : fmtN(pre === 'z' ? "Last backup {n}" : "Last backup {n}", fmtN("{n} days ago", d)); };
+async function bkPayload(withPhotos) {
+  const out = {...fullData(), session: null, _app: 'OpenReta', _saved: Date.now(), _ver: APP_VERSION};
+  if (withPhotos) {
+    const pd = {};
+    for (const p of out.photos || []) { let u = await Photos.get(p.id).catch(() => null); if (u && !u.startsWith('data:')) u = await fetch(u).then(r => r.blob()).then(blobToDataUrl).catch(() => null); if (u) pd[p.id] = u; }
+    if (Object.keys(pd).length) out.photosData = pd;
+  }
+  return JSON.stringify(out);
+}
+/* Über das Teilen-Menü weitergeben: Android mit „In Drive speichern“, iPhone mit „In Dateien sichern“ (iCloud) */
+async function shareText(name, text) {
+  if (IS_APP && typeof AndroidApp.shareFile === 'function') return new Promise(r => { window.__onShared = ok => r(!!ok); AndroidApp.shareFile(name, 'application/json', text); });
+  try { const f = new File([text], name, {type: 'application/json'}); if (navigator.canShare && navigator.canShare({files: [f]})) { await navigator.share({files: [f], title: name}); return true; } } catch (e) { if (e && e.name === 'AbortError') return null; }
+  return Native.save(name, 'application/json', text);
+}
+const bkMark = () => { D.settings.bkLast = Date.now(); D.settings.bkSnooze = 0; save(); };
+function dataSheet() {
+  const nPh = fullData().photos?.length || 0, last = D.settings.bkLast, old = !last || Date.now() - last > 7 * DAY;
+  const cloud = IOS ? 'iCloud' : IS_APP ? 'Google Drive' : 'Cloud';
+  const auto = Backup.supported() ? Backup.status() : null;
+  let undo = null; try { undo = JSON.parse(localStorage.getItem('reta.undo') || 'null'); } catch (e) {}
+  sheet(`<h2 class="sh">${ic('shield-check')}Back up data</h2>
+    <div class="bkstat" style="--c:${old ? 'var(--ora)' : 'var(--teal)'}">${ic(old ? 'triangle-alert' : 'circle-check')}<div><b>${last ? bkWhen(last, 'z') : "Never backed up"}</b><div class="small mute">${esc(bkCountText(fullData()))}</div></div></div>
+    <div class="section-title">Back up</div>
+    <button class="bkbig" id="bkShare" style="--c:var(--ind)"><span class="stepico" style="--c:var(--ind)">${ic('cloud-upload')}</span><div><b>${fmtN("Save to {n}", cloud)}</b><span>${IOS ? "In the share menu, choose \"Save to Files\" and then iCloud Drive." : IS_APP ? "In the share menu, tap \"Drive\" and save. Also works with Dropbox, email or WhatsApp to yourself." : "Opens your device's share menu."}</span></div>${ic('chevron-right')}</button>
+    <button class="bkbig" id="bkLocal" style="--c:var(--teal)"><span class="stepico" style="--c:var(--teal)">${ic('smartphone')}</span><div><b>Save on this phone</b><span>As a file, for example in the "Downloads" folder.</span></div>${ic('chevron-right')}</button>
+    ${nPh ? `<label class="f" for="bkPh">${fmtN("Include photos ({n})", nPh)}<input id="bkPh" type="checkbox" class="sw" ${D.settings.bkPhotos !== false ? 'checked' : ''}></label>` : ''}
+    ${auto ? `<button class="bkrow" id="bkAuto">${ic('refresh-cw')}<span>${fmtN("Back up to {n} automatically", Backup.where())}</span><b style="color:${auto.linked ? 'var(--teal)' : 'var(--mute)'}">${auto.linked ? "On" : "Off"}</b>${ic('chevron-right')}</button>` : ''}
+    <div class="section-title">Restore</div>
+    <div id="bkRestoreBox"><button class="btn" style="--c:var(--fat)" id="bkLoad">${ic('folder-open')}Load backup</button>
+    <p class="small mute" style="margin:6px 2px 0">Pick the file from Drive, iCloud, Downloads or email. You'll see what's in it first.</p></div>
+    ${undo ? `<button class="btn ghost" style="--c:var(--mute);margin-top:10px" id="bkUndo">${ic('undo-2')}${fmtN("Undo loading (state from {n})", `${fdate(undo.at)}, ${ftime(undo.at)}`)}</button>` : ''}
+    <div class="section-title">More</div>
+    <button class="bkrow" id="bkCsv">${ic('table')}<span>Spreadsheet for Excel (CSV)</span>${ic('chevron-right')}</button>
+    <button class="btn ghost" style="margin-top:12px" data-close>Done</button>`);
+  const withPh = () => !!$('#bkPh')?.checked;
+  const ph = $('#bkPh'); if (ph) ph.onchange = () => { D.settings.bkPhotos = ph.checked; save(); };
+  $('#bkShare').onclick = async () => { if (withPh()) toast("Collecting photos …"); const ok = await shareText(bkName(withPh()), await bkPayload(withPh())); if (ok) { bkMark(); toast("Backup handed over. Save it in the menu."); dataSheet(); } else if (ok === false) toast("Sharing didn't work. Try \"Save on this phone\"."); };
+  $('#bkLocal').onclick = async () => { if (withPh()) toast("Collecting photos …"); const ok = await Native.save(bkName(withPh()), 'application/json', await bkPayload(withPh())); if (ok) { bkMark(); toast("Backup saved"); dataSheet(); } else toast("Not saved"); };
+  const a = $('#bkAuto'); if (a) a.onclick = () => backupSheet();
+  $('#bkLoad').onclick = () => restorePick($('#bkRestoreBox'));
+  const u = $('#bkUndo'); if (u) u.onclick = () => confirmSheet("Bring back the state from before loading?", "Bring back", () => { try { applyBackup(JSON.parse(undo.json), false); localStorage.removeItem('reta.undo'); toast("Previous state restored"); } catch (e) { toast("That didn't work."); } }, 'var(--teal)');
+  $('#bkCsv').onclick = exportCsv;
+}
+/* Datei wählen, Inhalt zeigen, dann mit einem Tipp übernehmen */
+async function restorePick(box) {
+  const text = await Native.open(); if (!text) return;
+  let x; try { x = JSON.parse(text); } catch (e) { toast("That's not a valid backup."); return; }
+  if (!x || typeof x !== 'object' || !('inj' in x || 'weights' in x || 'foods' in x)) { toast("That's not a backup from this app."); return; }
+  const when = x._saved || Math.max(0, ...['inj', 'foods', 'weights', 'checks'].flatMap(k => (x[k] || []).map(i => i.d || 0)));
+  const target = box || (() => { sheet(`<h2 class="sh">${ic('folder-open')}Load backup</h2><div id="bkRestoreBox"></div><button class="btn ghost" style="margin-top:10px" id="bkCancel">Cancel</button>`, {lock: !D.profile}); $('#bkCancel').onclick = () => { closeSheet(); if (!D.profile) onboarding(); }; return $('#bkRestoreBox'); })();
+  const hasData = D.inj.length + D.foods.length + D.weights.length + (HIDDEN.inj || []).length > 0;
+  target.innerHTML = `<div class="bkprev">${ic('file-check')}<div><b>${when ? fmtN("Backup from {n}", `${fdate(when)}, ${ftime(when)}`) : "Backup"}</b><div class="small mute">${esc(bkCountText(x))}</div></div></div>
+    ${hasData ? `<p class="small mute" style="margin:8px 2px">Replaces the data on this phone. The current state is kept aside first, so you can undo the loading.</p>` : ''}
+    <button class="btn" style="--c:var(--teal)" id="bkApply">${ic('check')}Restore now</button>`;
+  icons();
+  $('#bkApply').onclick = () => { applyBackup(x, hasData); closeSheet(); toast("Backup loaded"); };
+}
+async function applyBackup(x, keepUndo) {
+  if (keepUndo) { try { localStorage.setItem('reta.undo', JSON.stringify({at: Date.now(), json: JSON.stringify({...fullData(), session: null})})); } catch (e) { try { localStorage.removeItem('reta.undo'); } catch (e2) {} } }
+  const pd = x.photosData; delete x.photosData;
+  D = normalize(x); splitPersons(); regCustomCmps(); D.session = null; reminderKey = ''; planCache = {}; customCache = {};
+  if (D.settings.units) { try { localStorage.setItem(UNITS_KEY, D.settings.units); } catch (e) {} unitWatch(); }
+  if (pd) { for (const [id, url] of Object.entries(pd)) { try { const extra = await Photos.save(id, url); const meta = [...(D.photos || []), ...(HIDDEN.photos || [])].find(p => p.id === id); if (meta) { delete meta.asset; Object.assign(meta, extra || {}); } photoCache[id] = Promise.resolve(url); } catch (e) {} } }
+  commit();
+}
+/* Kleine Erinnerung auf der Übersicht, wenn lange nicht gesichert wurde */
+function bkNudge() {
+  const n = D.inj.length + D.foods.length + D.weights.length;
+  if (n < 10 || (Backup.supported() && Backup.status().linked)) return '';
+  const last = D.settings.bkLast || 0;
+  if (Date.now() - last < 7 * DAY || Date.now() - (D.settings.bkSnooze || 0) < 3 * DAY) return '';
+  return `<div class="gbox" style="--c:var(--fat);margin:0 0 12px">${ic('shield-alert')}<span><b>${last ? bkWhen(last, 'l') : "Your data isn't backed up yet"}</b> Everything is only on this phone. A backup takes two taps.<br><span class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="chip preset" style="--c:var(--fat)" id="bkNudgeGo">${ic('cloud-upload')}Back up now</button><button class="chip preset" style="--c:var(--mute)" id="bkNudgeLater">Later</button></span></span></div>`;
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('#bkNudgeGo,#bkNudgeLater,#openData'); if (!t) return;
+  if (t.id === 'bkNudgeLater') { D.settings.bkSnooze = Date.now(); save(); render(); } else dataSheet();
+});
+
 /* ---------- Personen: mehrere Menschen auf einem Handy, gemeinsame Vials ---------- */
 const pInitial = name => (String(name || '?').trim()[0] || '?').toUpperCase();
 const pAvatar = (id, size = 30) => `<span class="pav" style="--c:${pColor(id)};width:${size}px;height:${size}px;font-size:${Math.round(size * .45)}px">${esc(pInitial(pName(id)))}</span>`;
@@ -4473,7 +4535,7 @@ function render() {
   $('#tabbar').style.display = D.session ? 'none' : '';
   const scr = $('#screen'), top = scr.scrollTop;
   let html;
-  try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : personBar() + (U.tab === 'home' ? updBanner() : '')) + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
+  try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : personBar() + (U.tab === 'home' ? updBanner() + bkNudge() : '')) + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
   catch (e) { console.error(e); html = `<section class="card"><b>Something went wrong here.</b><p class="small mute">${esc(e.message)}</p></section>`; }
   scr.innerHTML = html;
   scr.scrollTop = top;

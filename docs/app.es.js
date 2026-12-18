@@ -3,6 +3,16 @@ const DATA = {"ex": {"legpress": {"n": "Prensa de piernas", "eq": "Prensa de pie
 const DAY = 864e5;
 /* Sprache: wird beim Bauen je Sprachpaket eingesetzt */
 const LANG = 'es' === '__' + 'LANG__' ? 'de' : 'es';
+/* Schneller: toLocale*-Aufrufe bauen sonst jedes Mal einen neuen Formatierer. Hier werden sie wiederverwendet. */
+(() => {
+  const C = new Map(), get = (T, l, o) => { const k = T.name + '|' + l + '|' + (o ? JSON.stringify(o) : ''); let f = C.get(k); if (!f) { f = new T(l, o); C.set(k, f); } return f; };
+  const has = (o, ks) => o && ks.some(k => o[k] !== undefined);
+  const DK = ['weekday', 'era', 'year', 'month', 'day', 'dateStyle'], TK = ['hour', 'minute', 'second', 'dayPeriod', 'timeStyle', 'fractionalSecondDigits'];
+  const nN = Number.prototype.toLocaleString, dD = Date.prototype.toLocaleDateString, dT = Date.prototype.toLocaleTimeString;
+  Number.prototype.toLocaleString = function (l, o) { try { return get(Intl.NumberFormat, l, o).format(this); } catch (e) { return nN.call(this, l, o); } };
+  Date.prototype.toLocaleDateString = function (l, o) { if (isNaN(this)) return dD.call(this, l, o); try { return get(Intl.DateTimeFormat, l, has(o, DK) || has(o, TK) ? o : Object.assign({year: 'numeric', month: 'numeric', day: 'numeric'}, o)).format(this); } catch (e) { return dD.call(this, l, o); } };
+  Date.prototype.toLocaleTimeString = function (l, o) { if (isNaN(this)) return dT.call(this, l, o); try { return get(Intl.DateTimeFormat, l, has(o, TK) ? o : Object.assign({hour: 'numeric', minute: 'numeric', second: 'numeric'}, o)).format(this); } catch (e) { return dT.call(this, l, o); } };
+})();
 const LOC = {de: 'de-DE', en: 'en-GB', fr: 'fr-FR', es: 'es-ES', ru: 'ru-RU', ar: 'ar-u-nu-latn', zh: 'zh-CN', ary: 'fr-FR'}[LANG] || 'de-DE';
 const DEC = (1.5).toLocaleString(LOC).replace(/\d/g, '');
 const $ = s => document.querySelector(s);
@@ -52,7 +62,22 @@ function unitWatch() {
 }
 const fdate = ts => new Date(ts).toLocaleDateString(LOC, {weekday: 'short', day: 'numeric', month: 'short'});
 const ftime = ts => new Date(ts).toLocaleTimeString(LOC, {hour: '2-digit', minute: '2-digit'});
-const ic = (n, c) => `<i data-lucide="${n}"${c ? ` style="color:${c}"` : ''}></i>`;
+/* Icons gleich als fertiges SVG einsetzen statt sie nach jedem Neuzeichnen per Skript auszutauschen. Das spart einen zweiten Durchlauf durch die Seite. */
+const ICO = new Map();
+const icSvg = n => {
+  if (ICO.has(n)) return ICO.get(n);
+  let out = null;
+  try {
+    const node = window.lucide && lucide.icons[n.replace(/(^|-)([a-z0-9])/g, (m, a, ch) => ch.toUpperCase())];
+    if (node) {
+      const at = o => Object.entries(o).map(([k, v]) => `${k}="${v}"`).join(' ');
+      const kids = (node[2] || []).map(([t, o]) => `<${t} ${at(o)}/>`).join('');
+      out = [`<svg ${at(node[1])} class="lucide lucide-${n}"`, `>${kids}</svg>`];
+    }
+  } catch (e) {}
+  ICO.set(n, out); return out;
+};
+const ic = (n, c) => { const s = icSvg(n); return s ? `${s[0]}${c ? ` style="color:${c}"` : ''}${s[1]}` : `<i data-lucide="${n}"${c ? ` style="color:${c}"` : ''}></i>`; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 /* Spritzstellen werden als feste Kennung gespeichert (bl, br …), nicht als angezeigter Text.
    So bleibt die Zuordnung auch nach einem Sprachwechsel eindeutig. SITES sind nur die Anzeigenamen. */
@@ -210,6 +235,7 @@ try { D = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { D = de
 splitPersons();
 let storageWarned = false;
 function save() {
+  try { U.dver = (U.dver || 0) + 1; } catch (e) {}
   let json;
   try { json = JSON.stringify(fullData()); } catch (e) { console.error('save', e); if (!storageWarned) { storageWarned = true; toast("No se pudo guardar. Haz una copia de tus datos y avísanos del error."); } return; }
   try { localStorage.setItem(KEY, json); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast("Memoria llena. Haz una copia de seguridad de tus datos y borra fotos antiguas."); } }
@@ -1255,7 +1281,8 @@ function inj() {
   </section>
   ${hist.length ? `<section class="card">
     ${head("Historial", 'history', 'var(--ind)', `<span class="small mute">${hist.length} entradas</span>`)}
-    <div>${hist.slice(0, 50).map(i => i._k === 'skip' ? skipItem(i) : i._k === 'out' ? `<div class="item" data-outedit="${i.id}" role="button" tabindex="0">${tile(OUT_KINDS[i.kind]?.[1] || 'circle-minus', OUT_KINDS[i.kind]?.[2] || 'var(--mute)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${esc(OUT_KINDS[i.kind]?.[0] || "Extracción")}${i.who ? `: ${esc(i.who)}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num mute">−${fmt(i.mg, 2)} mg</b></div>` : `<div class="item" data-injedit="${i.id}" role="button" tabindex="0">${tile('syringe', multiCmp() ? CMPS[cmpOf(i)].c : 'var(--ind)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${multiCmp() ? `<b style="color:${CMPS[cmpOf(i)].c}">${CMPS[cmpOf(i)].s}</b>, ` : ''}${esc(siteLabel(i.site))}${injUnits(i) ? `, ${injUnits(i)} ${UNIT}` : ''}${i.parts ? ` ${ic('split')}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num">${fmt(i.mg, 2)} mg</b></div>`).join('')}</div>
+    <div>${hist.slice(0, U.histAll ? 300 : 8).map(i => i._k === 'skip' ? skipItem(i) : i._k === 'out' ? `<div class="item" data-outedit="${i.id}" role="button" tabindex="0">${tile(OUT_KINDS[i.kind]?.[1] || 'circle-minus', OUT_KINDS[i.kind]?.[2] || 'var(--mute)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${esc(OUT_KINDS[i.kind]?.[0] || "Extracción")}${i.who ? `: ${esc(i.who)}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num mute">−${fmt(i.mg, 2)} mg</b></div>` : `<div class="item" data-injedit="${i.id}" role="button" tabindex="0">${tile('syringe', multiCmp() ? CMPS[cmpOf(i)].c : 'var(--ind)')}<div style="flex:1"><b>${fdate(i.d)}, ${ftime(i.d)}</b><div class="small mute">${multiCmp() ? `<b style="color:${CMPS[cmpOf(i)].c}">${CMPS[cmpOf(i)].s}</b>, ` : ''}${esc(siteLabel(i.site))}${injUnits(i) ? `, ${injUnits(i)} ${UNIT}` : ''}${i.parts ? ` ${ic('split')}` : ''}${i.note ? `, ${esc(i.note)}` : ''}</div></div><b class="num">${fmt(i.mg, 2)} mg</b></div>`).join('')}</div>
+    ${!U.histAll && hist.length > 8 ? `<button class="btn ghost" style="--c:var(--ind);margin-top:10px" data-histall>${ic('chevrons-down')}${fmtN("Mostrar los {n}", hist.length)}</button>` : ''}
     ${cmpLegend()}<p class="small mute" style="margin-bottom:0">Toca para editar o borrar.</p>
   </section>` : ''}`;
 }
@@ -1522,13 +1549,25 @@ function makeSessionEx(id, sets) {
 /* ---------- Blätter ---------- */
 function sheet(html, opts = {}) {
   stopCamera();
-  $('#overlay').innerHTML = `<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
+  const was = !!$('#sbg');
+  $('#overlay').innerHTML = `<div class="sheet-bg${was ? ' still' : ''}" id="sbg"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
   U.sheetLocked = !!opts.lock;
   icons();
   $('#sbg').addEventListener('click', e => { if ((e.target.id === 'sbg' && !U.sheetLocked) || e.target.closest('[data-close]')) closeSheet(); });
 }
 const sheetOpen = () => !!$('#sbg');
-function closeSheet() { stopCamera(); $('#overlay').innerHTML = ''; U.sheetLocked = false; }
+function closeSheet() {
+  stopCamera();
+  const ov = $('#overlay'), bg = ov.firstElementChild;
+  /* Die alte Ansicht gleitet als Kopie nach unten weg, der Zustand ist aber sofort wieder frei */
+  if (bg && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const ghost = document.createElement('div'); ghost.className = 'sheet-ghost'; ghost.setAttribute('aria-hidden', 'true');
+    ghost.appendChild(bg); document.body.appendChild(ghost);
+    bg.removeAttribute('id'); bg.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+    setTimeout(() => ghost.remove(), 230);
+  }
+  ov.innerHTML = ''; U.sheetLocked = false;
+}
 function confirmSheet(text, okLabel, cb, col = 'var(--pro)') {
   sheet(`<h2 class="sh">${esc(text)}</h2><button class="btn" style="--c:${col}" id="cfOk">${okLabel}</button><button class="btn ghost" style="margin-top:10px" data-close>Cancelar</button>`);
   $('#cfOk').onclick = () => { closeSheet(); cb(); };
@@ -3297,19 +3336,63 @@ const Clip = {
 };
 const aiPrompt = () => `Cuando te diga una comida (foto o texto) o una actividad deportiva: estima los valores y escribe además, al final de tu respuesta, exactamente una línea en este formato dentro de un bloque de código: RETA:{"essen":[{"n":"Nombre","g":gramos,"kcal":calorías,"p":proteína en g,"c":carbohidratos en g,"f":grasa en g}],"sport":[{"n":"Actividad","min":minutos,"kcal":calorías quemadas activamente sin metabolismo basal}]} Omite "essen" o "sport" si no aparece. Solo números, sin unidades. Peso ${fmt(weightAt(Date.now()), 1)} kg.`;
 
+/* KI fragen in drei Schritten: Frage mit einem Tipp an ChatGPT, Claude oder Gemini schicken, Antwort kopieren, die App liest sie selbst aus */
+const AIAPPS = [['chatgpt', 'ChatGPT', 'https://chatgpt.com/?q=', '#10a37f'], ['claude', 'Claude', 'https://claude.ai/new?q=', '#d97757'], ['gemini', 'Gemini', 'https://gemini.google.com/app', '#4b7bec']];
+const askPrompt = (ctx, what) => aiPrompt() + '\n\n' + (what
+  ? (ctx === 'sport' ? "Lo que he hecho: " : "Lo que he comido: ") + what
+  : (ctx === 'sport' ? "Ahora te escribo lo que he hecho." : "Ahora te mando una foto o te escribo lo que he comido."));
+const looksLikeAnswer = t => !!t && /RETA|kcal|kalorien|calor/i.test(t) && !(U.aiPend && (t === U.aiPend.prompt || t.includes(U.aiPend.prompt.slice(0, 60))));
+/* Kommt man aus der KI-App zurück, schaut die App einmal kurz in die Zwischenablage */
+function aiCatch() {
+  const p = U.aiPend; if (!p || Date.now() - p.t > 30 * 60e3 || !(IS_APP && !IOS && AndroidApp.clipRead)) return;
+  let t = null; try { t = AndroidApp.clipRead(); } catch (e) {}
+  if (!looksLikeAnswer(t) || t === p.seen) return;
+  p.seen = t; U.aiPend = null; Native.vibrate(30); importText(t, p.ctx);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && U.aiPend) [350, 1000, 2200].forEach(ms => setTimeout(aiCatch, ms)); });
+window.addEventListener('focus', () => { if (U.aiPend) setTimeout(aiCatch, 200); });
+
 function pasteSheet(ctx) {
-  sheet(`<h2 class="sh">Pegar respuesta de IA</h2>
-    <p class="mute" style="margin-top:-6px">Pregunta a Claude, ChatGPT u otra IA ${ctx === 'sport' ? "por las calorías quemadas" : "por los valores nutricionales, mejor con foto"}. Copia la respuesta y pégala aquí. Comida y deporte se reconocen automáticamente.</p>
-    <button class="btn ghost" style="--c:var(--ind)" id="pClip">${ic('clipboard-paste')}Del portapapeles</button>
-    <textarea id="pText" placeholder="Pega aquí la respuesta de la IA (mantén pulsado, Pegar)" style="min-height:120px;margin-top:10px"></textarea>
-    <button class="btn" style="--c:var(--vio)" id="pGo">${ic('wand-sparkles')}Usar valores</button>
-    <button class="btn ghost" style="--c:var(--teal);margin-top:10px" id="pPrompt">${ic('copy')}Copiar instrucciones para la IA</button>
-    <p class="small mute">Envías las instrucciones una vez a la IA (p. ej. en ChatGPT en «Personalizar» o en un proyecto de Claude). Después siempre añade una línea RETA que se reconoce sin problema. Las respuestas normales con kcal, proteína, etc. también funcionan sin ella.</p>`);
-  const fill = t => { if (t && $('#pText')) { $('#pText').value = t; } };
-  $('#pClip').onclick = async () => { const t = await Clip.read(); if (t) { fill(t); importText(t, ctx); } else toast("Portapapeles vacío o bloqueado. Pega el texto a mano."); };
-  $('#pGo').onclick = () => { const t = $('#pText').value.trim(); if (!t) { toast("Primero pega la respuesta, por favor."); return; } importText(t, ctx); };
+  const sport = ctx === 'sport', auto = IS_APP && !IOS && AndroidApp.clipRead;
+  sheet(`<h2 class="sh">${ic('sparkles')} Preguntar a la IA</h2>
+    <p class="mute" style="margin-top:-6px">Pregunta a ChatGPT, Claude o Gemini. La app lee después los valores por sí sola.</p>
+    <div class="aistep"><span class="aino">1</span><div style="flex:1">
+      <b>${sport ? "¿Qué has hecho?" : "¿Qué has comido?"}</b>
+      <textarea id="aiWhat" placeholder="${sport ? "p. ej. 45 min de fútbol, luego 20 min de bici" : "p. ej. 2 huevos, 1 rebanada de pan integral con mantequilla, café con leche"}" style="min-height:64px;margin:6px 0 4px"></textarea>
+      <div class="small mute">${sport ? "También puedes dejarlo vacío y escribirlo directamente en la app de IA." : "Para una foto, déjalo vacío y adjunta la imagen en la app de IA."}</div>
+      <div class="aiapps">${AIAPPS.map(a => `<button data-aiapp="${a[0]}" style="--c:${a[3]}">${ic(a[0] === 'gemini' ? 'sparkle' : a[0] === 'claude' ? 'asterisk' : 'message-circle')}<span>${a[1]}</span></button>`).join('')}</div>
+      <div class="small mute">La pregunta con el formato se envía y además se copia, por si acaso.</div>
+    </div></div>
+    <div class="aistep"><span class="aino">2</span><div style="flex:1">
+      <b>Copia la respuesta y vuelve</b>
+      <div class="small mute" style="margin:2px 0 8px">${auto ? "La app reconoce después la respuesta copiada por sí sola." : "Luego pégala aquí."}</div>
+      <button class="btn" style="--c:var(--vio)" id="pClip">${ic('clipboard-paste')}Pegar respuesta</button>
+      <details class="cimore"><summary>${ic('pencil')}Pegar a mano</summary>
+        <textarea id="pText" placeholder="Pega aquí la respuesta de la IA (mantén pulsado, Pegar)" style="min-height:110px"></textarea>
+        <button class="btn" style="--c:var(--vio);margin-top:8px" id="pGo">${ic('wand-sparkles')}Usar valores</button>
+      </details>
+      ${auto ? `<div class="gbox" style="--c:var(--teal);margin-top:6px">${ic('share-2')}<span>Aún más rápido: en la app de IA, toca Compartir en la respuesta y elige OpenReta.</span></div>` : ''}
+    </div></div>
+    <details class="cimore" style="margin-top:4px"><summary>${ic('settings-2')}Para expertos: instrucciones permanentes</summary>
+      <p class="small mute">Envías las instrucciones una vez a la IA (p. ej. en ChatGPT en «Personalizar» o en un proyecto de Claude). Después siempre añade una línea RETA que se reconoce sin problema. Las respuestas normales con kcal, proteína, etc. también funcionan sin ella.</p>
+      <button class="btn ghost" style="--c:var(--teal)" id="pPrompt">${ic('copy')}Copiar instrucciones para la IA</button>
+    </details>`);
+  document.querySelectorAll('[data-aiapp]').forEach(b => b.onclick = async () => {
+    const a = AIAPPS.find(x => x[0] === b.dataset.aiapp), q = askPrompt(ctx, ($('#aiWhat').value || '').trim());
+    U.aiPend = {ctx, t: Date.now(), prompt: q};
+    await Clip.write(q);
+    Native.url(a[0] === 'gemini' ? a[2] : a[2] + encodeURIComponent(q));
+    toast(a[0] === 'gemini' ? "Pregunta copiada. Pégala en Gemini y envíala." : "La pregunta también está copiada, por si no aparece ya escrita.");
+  });
+  $('#pClip').onclick = async () => {
+    const t = await Clip.read();
+    if (looksLikeAnswer(t)) { U.aiPend = null; importText(t, ctx); }
+    else if (t && U.aiPend && t.includes(U.aiPend.prompt.slice(0, 60))) toast("En el portapapeles sigue la pregunta. Copia primero la respuesta de la IA.");
+    else { toast("No hay respuesta en el portapapeles. Pega el texto a mano."); const d = $('#pText')?.closest('details'); if (d) d.open = true; }
+  };
+  $('#pGo').onclick = () => { const t = $('#pText').value.trim(); if (!t) { toast("Primero pega la respuesta, por favor."); return; } U.aiPend = null; importText(t, ctx); };
   $('#pPrompt').onclick = async () => toast(await Clip.write(aiPrompt()) ? "Instrucciones copiadas. Pégalas en la IA." : "No se pudo copiar.");
-  if (IS_APP && !IOS && AndroidApp.clipRead) { try { const t = AndroidApp.clipRead(); if (t && /kcal|kalorien|calories|RETA/i.test(t)) fill(t); } catch (e) {} }
+  if (auto && !U.aiPend) { try { const t = AndroidApp.clipRead(); if (t && /RETA/.test(t)) { const ta = $('#pText'); ta.value = t; ta.closest('details').open = true; } } catch (e) {} }
 }
 function importText(text, ctx) {
   const r = parseAI(text, ctx);
@@ -4274,7 +4357,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.20';
+const APP_VERSION = '1.22';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Versión ${APP_VERSION}. Gratis, sin anuncios, de usuarios para usuarios.</p>
@@ -4548,10 +4631,27 @@ function render() {
   $('#tabbar').innerHTML = TABS.map(t => `<button data-tab="${t[0]}" aria-current="${U.tab === t[0] && !D.session}">${ic(t[2])}${t[1]}</button>`).join('');
   $('#tabbar').style.display = D.session ? 'none' : '';
   const scr = $('#screen'), top = scr.scrollTop;
-  let html;
-  try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : personBar() + (U.tab === 'home' ? updBanner() + bkNudge() : '')) + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
-  catch (e) { console.error(e); html = `<section class="card"><b>Algo ha salido mal aquí.</b><p class="small mute">${esc(e.message)}</p></section>`; }
-  scr.innerHTML = html;
+  const build = () => {
+    let html;
+    try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : personBar() + (U.tab === 'home' ? updBanner() + bkNudge() : '')) + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
+    catch (e) { console.error(e); html = `<section class="card"><b>Algo ha salido mal aquí.</b><p class="small mute">${esc(e.message)}</p></section>`; }
+    return html;
+  };
+  /* Karten außerhalb des Bildschirms rechnet der Browser erst, wenn man hinscrollt (content-visibility).
+     Damit beim Neuzeichnen nichts springt, merkt sich die App die echte Höhe jeder Karte pro Bereich. */
+  const key = D.session ? 'session' : U.tab, HS = U.cardH || (U.cardH = {}), TC = U.tabCache || (U.tabCache = {});
+  if (U.lastKey === key && scr.children.length) HS[key] = [...scr.children].map(c => Math.round(c.getBoundingClientRect().height));
+  /* Beim Tabwechsel wird die alte Ansicht beiseitegelegt. Hat sich seither nichts geändert, kommt sie beim Zurückwechseln
+     sofort wieder, ohne alles neu zu bauen. Nach jeder Änderung oder spätestens nach einer Minute wird neu gezeichnet. */
+  if (U.lastKey && U.lastKey !== key && U.lastKey !== 'session' && scr.firstChild) {
+    const f = document.createDocumentFragment(); while (scr.firstChild) f.appendChild(scr.firstChild);
+    TC[U.lastKey] = {f, v: U.dver, t: Date.now(), lang: LANG};
+  }
+  const c = U.reuse && TC[key], ok = c && c.v === U.dver && Date.now() - c.t < 60e3 && c.lang === LANG;
+  U.reuse = false;
+  if (ok) { scr.textContent = ''; scr.appendChild(c.f); delete TC[key]; } else scr.innerHTML = build();
+  const hs = HS[key]; if (hs) [...scr.children].forEach((c, i) => { if (hs[i] > 0) c.style.containIntrinsicSize = `auto ${hs[i]}px`; });
+  U.lastKey = key;
   scr.scrollTop = top;
   restBar();
   icons();
@@ -4582,12 +4682,22 @@ function tick() {
   }
 }
 
+document.addEventListener('click', e => { if (e.target.closest('[data-histall]')) { U.histAll = true; render(); } });
 document.addEventListener('click', e => {
   if (e.target.closest('#overlay')) return;
   const el = e.target.closest('[data-opt],[data-pick],[data-preset],[data-tab],[data-sub],[data-ex],[data-day],[data-metric],[data-vial],[data-water],[data-ck],[data-badge],[data-add],[data-injedit],[data-wedit],[data-fedit],[data-fday],[data-swap],[data-addset],[data-delset],[data-prog],[data-wk],[data-run],[data-posegal],[data-outedit],[data-skipedit],[data-runper],[data-busy],[data-unskip],[data-vsel],[data-act],[data-aedit],[data-cicard],[data-pmonth],button[id]');
   if (!el) return;
   const d = el.dataset;
-  if (d.tab) { if (D.session) return; U.tab = d.tab; render(); $('#screen').scrollTop = 0; return; }
+  if (d.tab) {
+    if (D.session) return;
+    if (U.tab === d.tab) { $('#screen').scrollTo({top: 0, behavior: 'smooth'}); return; }
+    U.tab = d.tab;
+    /* Erst nur den Tab-Knopf umschalten, damit das Antippen sofort sichtbar ist. Der Inhalt folgt im nächsten Bild mit sanftem Einblenden. */
+    document.querySelectorAll('#tabbar [data-tab]').forEach(b => b.setAttribute('aria-current', String(b.dataset.tab === d.tab)));
+    const go = ++U.tabGo || (U.tabGo = 1); U.reuse = true;
+    requestAnimationFrame(() => setTimeout(() => { if (go !== U.tabGo) return; U.reuse = true; const scr = $('#screen'); scr.scrollTop = 0; render(); scr.scrollTop = 0; scr.classList.remove('tabin'); void scr.offsetWidth; scr.classList.add('tabin'); }, 0));
+    return;
+  }
   if (d.sub) { U.sub = d.sub; render(); return; }
   if (d.ex) { exSheet(d.ex, +(d.sets || 3)); return; }
   if (d.day) { startSession(+d.day); return; }

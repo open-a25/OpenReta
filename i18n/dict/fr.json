@@ -2181,5 +2181,10 @@
 "Letzte Sicherung gestern": "Dernière sauvegarde hier",
 "An": "Activé",
 "Wiederherstellen": "Restaurer",
-"Sicherung": "Sauvegarde"
+"Sicherung": "Sauvegarde",
+"Sicherung einrichten": "Configurer la sauvegarde",
+"Einmal einen Ort wählen, zum Beispiel Google Drive oder Downloads. Danach überschreibt die App immer dieselbe Datei und hält sie beim Schließen aktuell.": "Choisis un endroit une seule fois, par exemple Google Drive ou Téléchargements. Ensuite, l'appli écrase toujours le même fichier et le tient à jour quand tu la fermes.",
+". Immer dieselbe Datei, sie wird jedes Mal überschrieben und beim Schließen der App aktuell gehalten.": ". Toujours le même fichier : il est écrasé à chaque fois et tenu à jour quand tu fermes l'appli.",
+"Anderen Speicherort wählen": "Choisir un autre emplacement",
+"Kopie verschicken (E-Mail, WhatsApp)": "Envoyer une copie (e-mail, WhatsApp)"
 }

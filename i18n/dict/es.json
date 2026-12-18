@@ -2181,5 +2181,10 @@
 "Letzte Sicherung gestern": "Última copia ayer",
 "An": "Activado",
 "Wiederherstellen": "Restaurar",
-"Sicherung": "Copia de seguridad"
+"Sicherung": "Copia de seguridad",
+"Sicherung einrichten": "Configurar copia",
+"Einmal einen Ort wählen, zum Beispiel Google Drive oder Downloads. Danach überschreibt die App immer dieselbe Datei und hält sie beim Schließen aktuell.": "Elige un sitio una sola vez, por ejemplo Google Drive o Descargas. Después la app sobrescribe siempre el mismo archivo y lo mantiene al día al cerrarla.",
+". Immer dieselbe Datei, sie wird jedes Mal überschrieben und beim Schließen der App aktuell gehalten.": ". Siempre el mismo archivo: se sobrescribe cada vez y se mantiene al día al cerrar la app.",
+"Anderen Speicherort wählen": "Elegir otra ubicación",
+"Kopie verschicken (E-Mail, WhatsApp)": "Enviar una copia (correo, WhatsApp)"
 }

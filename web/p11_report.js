@@ -21,8 +21,8 @@ const Backup = {
       if (!this.supported() || !this.status().linked) return resolve(false);
       const h = this.hash();
       if (!manual && D.settings.bkHash === h) return resolve(true);
-      window.__backupDone = ok => { if (ok) { D.settings.bkLast = Date.now(); D.settings.bkHash = h; save(); } else if (manual) toast('Sichern ging nicht. Ist der Speicher erreichbar?'); resolve(!!ok); };
-      AndroidApp.backupWrite(backupJson());
+      window.__backupDone = ok => { if (ok) { D.settings.bkLast = Date.now(); D.settings.bkHash = h; D.settings.bkSnooze = 0; save(); } else if (manual) toast('Sichern ging nicht. Ist der Speicher erreichbar?'); resolve(!!ok); };
+      bkPayload(bkWithPhotos()).then(j => AndroidApp.backupWrite(j), () => AndroidApp.backupWrite(backupJson()));
     });
   },
   auto() { if (this.supported() && this.status().linked && Date.now() - (D.settings.bkLast || 0) > 20 * 60e3) this.write(false); }
@@ -189,7 +189,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.19';
+const APP_VERSION = '1.20';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Kostenlos, ohne Werbung, von Nutzern für Nutzer.</p>
@@ -289,7 +289,9 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- Daten sichern und wiederherstellen: ein Ort, wenige Tipps ---------- */
-const bkName = photos => `OpenReta-Sicherung-${toDateInput(Date.now())}${photos ? '-mit-Fotos' : ''}.json`;
+/* Immer derselbe Name, damit Drive, iCloud oder Dateien die alte Sicherung ersetzen statt neue anzuhäufen */
+const bkName = () => 'OpenReta-Sicherung.json';
+const bkWithPhotos = () => D.settings.bkPhotos !== false && (fullData().photos || []).length > 0;
 const bkCounts = x => [[(x.inj || []).length, '{n} Injektion', '{n} Injektionen'], [(x.foods || []).length, '{n} Mahlzeit', '{n} Mahlzeiten'], [(x.weights || []).length, '{n} Messung', '{n} Messungen'], [(x.workouts || []).length, '{n} Training', '{n} Trainings'], [(x.vials || []).length, '{n} Vial', '{n} Vials'], [x.photosData ? Object.keys(x.photosData).length : (x.photos || []).length, '{n} Foto', '{n} Fotos']].filter(c => c[0]);
 const bkCountText = x => bkCounts(x).map(([n, one, many]) => fmtN(n === 1 ? one : many, n)).join(', ') || 'Noch keine Einträge';
 const bkAgo = t => Math.floor((dayStart(Date.now()) - dayStart(t)) / DAY);
@@ -318,10 +320,15 @@ function dataSheet() {
   sheet(`<h2 class="sh">${ic('shield-check')}Daten sichern</h2>
     <div class="bkstat" style="--c:${old ? 'var(--ora)' : 'var(--teal)'}">${ic(old ? 'triangle-alert' : 'circle-check')}<div><b>${last ? bkWhen(last, 'z') : 'Noch nie gesichert'}</b><div class="small mute">${esc(bkCountText(fullData()))}</div></div></div>
     <div class="section-title">Sichern</div>
-    <button class="bkbig" id="bkShare" style="--c:var(--ind)"><span class="stepico" style="--c:var(--ind)">${ic('cloud-upload')}</span><div><b>${fmtN('In {n} speichern', cloud)}</b><span>${IOS ? 'Im Teilen-Menü „In Dateien sichern“ und dann iCloud Drive wählen.' : IS_APP ? 'Im Teilen-Menü „Drive“ antippen und speichern. Geht auch mit Dropbox, E-Mail oder WhatsApp an dich selbst.' : 'Öffnet das Teilen-Menü deines Geräts.'}</span></div>${ic('chevron-right')}</button>
-    <button class="bkbig" id="bkLocal" style="--c:var(--teal)"><span class="stepico" style="--c:var(--teal)">${ic('smartphone')}</span><div><b>Auf dem Handy speichern</b><span>Als Datei, zum Beispiel im Ordner „Downloads“.</span></div>${ic('chevron-right')}</button>
+    ${auto ? (auto.linked
+      ? `<button class="bkbig" id="bkNow" style="--c:var(--teal)"><span class="stepico" style="--c:var(--teal)">${ic('cloud-upload')}</span><div><b>Jetzt sichern</b><span>${esc(auto.name || Backup.where())}. Immer dieselbe Datei, sie wird jedes Mal überschrieben und beim Schließen der App aktuell gehalten.</span></div>${ic('chevron-right')}</button>`
+      : `<button class="bkbig" id="bkSetup" style="--c:var(--ind)"><span class="stepico" style="--c:var(--ind)">${ic('cloud-upload')}</span><div><b>Sicherung einrichten</b><span>Einmal einen Ort wählen, zum Beispiel Google Drive oder Downloads. Danach überschreibt die App immer dieselbe Datei und hält sie beim Schließen aktuell.</span></div>${ic('chevron-right')}</button>`)
+    : `<button class="bkbig" id="bkShare" style="--c:var(--ind)"><span class="stepico" style="--c:var(--ind)">${ic('cloud-upload')}</span><div><b>${fmtN('In {n} speichern', cloud)}</b><span>${IOS ? 'Im Teilen-Menü „In Dateien sichern“ und dann iCloud Drive wählen.' : IS_APP ? 'Im Teilen-Menü „Drive“ antippen und speichern. Geht auch mit Dropbox, E-Mail oder WhatsApp an dich selbst.' : 'Öffnet das Teilen-Menü deines Geräts.'}</span></div>${ic('chevron-right')}</button>
+    <button class="bkbig" id="bkLocal" style="--c:var(--teal)"><span class="stepico" style="--c:var(--teal)">${ic('smartphone')}</span><div><b>Auf dem Handy speichern</b><span>Als Datei, zum Beispiel im Ordner „Downloads“.</span></div>${ic('chevron-right')}</button>`}
     ${nPh ? `<label class="f" for="bkPh">${fmtN('Fotos mitsichern ({n})', nPh)}<input id="bkPh" type="checkbox" class="sw" ${D.settings.bkPhotos !== false ? 'checked' : ''}></label>` : ''}
-    ${auto ? `<button class="bkrow" id="bkAuto">${ic('refresh-cw')}<span>${fmtN('Automatisch in {n} sichern', Backup.where())}</span><b style="color:${auto.linked ? 'var(--teal)' : 'var(--mute)'}">${auto.linked ? 'An' : 'Aus'}</b>${ic('chevron-right')}</button>` : ''}
+    ${auto && auto.linked ? `<button class="bkrow" id="bkMove">${ic('folder-cog')}<span>Anderen Speicherort wählen</span>${ic('chevron-right')}</button>` : ''}
+    ${auto ? `<button class="bkrow" id="bkShare">${ic('send')}<span>Kopie verschicken (E-Mail, WhatsApp)</span>${ic('chevron-right')}</button>` : ''}
+    ${auto && auto.linked ? `<button class="bkrow" id="bkOff">${ic('cloud-off')}<span>Verbindung trennen</span>${ic('chevron-right')}</button>` : ''}
     <div class="section-title">Wiederherstellen</div>
     <div id="bkRestoreBox"><button class="btn" style="--c:var(--fat)" id="bkLoad">${ic('folder-open')}Sicherung laden</button>
     <p class="small mute" style="margin:6px 2px 0">Datei aus Drive, iCloud, Downloads oder E-Mail auswählen. Du siehst vorher, was drin ist.</p></div>
@@ -331,9 +338,13 @@ function dataSheet() {
     <button class="btn ghost" style="margin-top:12px" data-close>Fertig</button>`);
   const withPh = () => !!$('#bkPh')?.checked;
   const ph = $('#bkPh'); if (ph) ph.onchange = () => { D.settings.bkPhotos = ph.checked; save(); };
-  $('#bkShare').onclick = async () => { if (withPh()) toast('Fotos werden gesammelt …'); const ok = await shareText(bkName(withPh()), await bkPayload(withPh())); if (ok) { bkMark(); toast('Sicherung übergeben. Speicher sie im Menü ab.'); dataSheet(); } else if (ok === false) toast('Teilen ging nicht. Versuch „Auf dem Handy speichern“.'); };
-  $('#bkLocal').onclick = async () => { if (withPh()) toast('Fotos werden gesammelt …'); const ok = await Native.save(bkName(withPh()), 'application/json', await bkPayload(withPh())); if (ok) { bkMark(); toast('Sicherung gespeichert'); dataSheet(); } else toast('Nicht gespeichert'); };
-  const a = $('#bkAuto'); if (a) a.onclick = () => backupSheet();
+  const bkLinkNow = async () => { if (withPh()) toast('Fotos werden gesammelt …'); const j = await bkPayload(withPh()); window.__backupLinked = (ok, name) => { if (ok) { D.settings.bkHash = Backup.hash(); bkMark(); toast(fmtN('Verbunden mit {n}', name || Backup.where())); Native.vibrate(40); } else toast('Nicht gespeichert'); if (sheetOpen()) dataSheet(); }; AndroidApp.backupLink(bkName(), j); };
+  const setup = $('#bkSetup'); if (setup) setup.onclick = bkLinkNow;
+  const mv = $('#bkMove'); if (mv) mv.onclick = bkLinkNow;
+  const nw = $('#bkNow'); if (nw) nw.onclick = async () => { if (withPh()) toast('Fotos werden gesammelt …'); if (await Backup.write(true)) { toast('Gesichert'); Native.vibrate(30); dataSheet(); } };
+  const off = $('#bkOff'); if (off) off.onclick = () => confirmSheet('Verbindung trennen? Die Datei in der Cloud bleibt erhalten, wird aber nicht mehr aktualisiert.', 'Trennen', () => { AndroidApp.backupUnlink(); toast('Getrennt'); dataSheet(); });
+  $('#bkShare').onclick = async () => { if (withPh()) toast('Fotos werden gesammelt …'); const ok = await shareText(bkName(), await bkPayload(withPh())); if (ok) { bkMark(); toast('Sicherung übergeben. Speicher sie im Menü ab.'); dataSheet(); } else if (ok === false) toast('Teilen ging nicht. Versuch „Auf dem Handy speichern“.'); };
+  const loc = $('#bkLocal'); if (loc) loc.onclick = async () => { if (withPh()) toast('Fotos werden gesammelt …'); const ok = await Native.save(bkName(), 'application/json', await bkPayload(withPh())); if (ok) { bkMark(); toast('Sicherung gespeichert'); dataSheet(); } else toast('Nicht gespeichert'); };
   $('#bkLoad').onclick = () => restorePick($('#bkRestoreBox'));
   const u = $('#bkUndo'); if (u) u.onclick = () => confirmSheet('Den Stand von vor dem Laden zurückholen?', 'Zurückholen', () => { try { applyBackup(JSON.parse(undo.json), false); localStorage.removeItem('reta.undo'); toast('Alter Stand zurückgeholt'); } catch (e) { toast('Das ging nicht.'); } }, 'var(--teal)');
   $('#bkCsv').onclick = exportCsv;

@@ -2181,5 +2181,10 @@
 "Letzte Sicherung gestern": "Last backup yesterday",
 "An": "On",
 "Wiederherstellen": "Restore",
-"Sicherung": "Backup"
+"Sicherung": "Backup",
+"Sicherung einrichten": "Set up backup",
+"Einmal einen Ort wählen, zum Beispiel Google Drive oder Downloads. Danach überschreibt die App immer dieselbe Datei und hält sie beim Schließen aktuell.": "Choose a place once, for example Google Drive or Downloads. After that the app always overwrites the same file and keeps it up to date when you close it.",
+". Immer dieselbe Datei, sie wird jedes Mal überschrieben und beim Schließen der App aktuell gehalten.": ". Always the same file: it's overwritten each time and kept up to date when you close the app.",
+"Anderen Speicherort wählen": "Choose another location",
+"Kopie verschicken (E-Mail, WhatsApp)": "Send a copy (email, WhatsApp)"
 }

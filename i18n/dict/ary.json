@@ -2181,5 +2181,10 @@
 "Letzte Sicherung gestern": "Akhir sauvegarde lbare7",
 "An": "Khddam",
 "Wiederherstellen": "Rejja3",
-"Sicherung": "Sauvegarde"
+"Sicherung": "Sauvegarde",
+"Sicherung einrichten": "Wejjed sauvegarde",
+"Einmal einen Ort wählen, zum Beispiel Google Drive oder Downloads. Danach überschreibt die App immer dieselbe Datei und hält sie beim Schließen aktuell.": "Khtar blassa merra wa7da, matalan Google Drive wela Téléchargements. Men ba3d l application dima tketeb fou9 nefs l fichier w tjeddedou mli tsedha.",
+". Immer dieselbe Datei, sie wird jedes Mal überschrieben und beim Schließen der App aktuell gehalten.": ". Dima nefs l fichier: tetketeb fouqou kol merra w yetjedded mli tsedd l application.",
+"Anderen Speicherort wählen": "Khtar blassa okhra",
+"Kopie verschicken (E-Mail, WhatsApp)": "Sifet copie (e-mail, WhatsApp)"
 }

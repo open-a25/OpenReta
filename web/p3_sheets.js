@@ -728,7 +728,7 @@ function knownSheet() {
 }
 /* Mein Studio: abhaken, welche Geräte es gibt. Fehlende kommen nicht mehr in den Plan. */
 function gymSheet() {
-  const lvl = id => !(D.train.equip === 1 && FREE.includes(id)) && !(D.train.equip !== 2 && BAR.includes(id));
+  const lvl = eqOk;
   const ids = Object.keys(DATA.ex).filter(id => MM[id] && lvl(id)), no = new Set(D.train.noEq || []);
   sheet(`<h2 class="sh">Mein Studio</h2>
     <p class="mute" style="margin-top:-6px">Haken weg bei allem, was es in deinem Studio nicht gibt. Der Plan nimmt dann nur Geräte, die du wirklich hast.</p>

@@ -201,7 +201,9 @@ function calcOut(anim = true) {
     ${note ? `<div class="gbox" style="--c:var(--ora);margin-top:10px">${ic('triangle-alert')}<span>${esc(note)}</span></div>` : off ? `<p class="small mute" style="margin:8px 0 0">${ic('ruler')} ${fmtN('Striche alle {n} E', step)}: ${fmtN('{n} E liegt zwischen', fmt(units))} ${Math.floor(units / step) * step} ${fmtN('und {n}', Math.ceil(units / step) * step)}.</p>` : ''}`;
 }
 
-const equipLine = () => D.train.equip === 1 ? 'Nur Geräte mit Steckgewicht und Kabelzug.' : D.train.equip === 2 ? 'Alles: Geräte, Kurzhanteln, Langhantel, Klimmzugstange und Dipbarren.' : 'Geräte, Kabelzug, Kurzhanteln, Bank und Multipresse.';
+const equipLine = () => { const e = eqs(), p = []; if (e.includes('m')) p.push('Geräte mit Steckgewicht, Kabelzug und Multipresse'); if (e.includes('d')) p.push('Kurzhanteln und Bank'); if (e.includes('b')) p.push('Langhantel'); if (e.includes('d') || e.includes('b')) p.push('Klimmzugstange und Dipbarren'); return p.join(', ') + '.'; };
+/* Ausrüstung: mehrere gleichzeitig wählbar, mindestens eine bleibt an */
+const eqPick = () => `<div style="margin-bottom:12px"><div class="small mute" style="font-weight:900;margin-bottom:6px">Ausrüstung (mehrere möglich)</div><div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0">${[['m', 'Geräte'], ['d', 'Kurzhanteln'], ['b', 'Langhantel']].map(([k, l]) => `<button aria-pressed="${eqs().includes(k)}" data-eqt="${k}">${l}</button>`).join('')}</div></div>`;
 /* „Was schaffst du schon?“ und „Mein Studio“ */
 const trainTools = () => { const nk = Object.keys(D.train.known || {}).length, ne = (D.train.noEq || []).length; return `<div class="two" style="gap:8px;margin-top:12px"><button class="btn ghost" style="--c:var(--pro);padding:10px" id="knownBtn">${ic('weight')}Was schaffst du schon?${nk ? ` (${nk})` : ''}</button><button class="btn ghost" style="--c:var(--teal);padding:10px" id="gymBtn">${ic('building-2')}Mein Studio${ne ? ` (−${ne})` : ''}</button></div>`; };
 const leanLine = () => {
@@ -233,7 +235,7 @@ function train() {
     ${opt('dur', [[30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min']], 'Dauer pro Training')}
     ${opt('days', [[2, '2×'], [3, '3×'], [4, '4×'], [5, '5×']], 'Trainings pro Woche')}
     ${opt('level', [[0, 'Einsteiger'], [1, 'Fortgeschritten']], 'Erfahrung')}
-    ${opt('equip', [[1, 'Nur Geräte'], [0, 'Mit Hanteln'], [2, 'Mit Langhantel']], 'Ausrüstung')}
+    ${eqPick()}
     <p class="small mute" style="margin:0">${equipLine()} ${leanLine()}</p>
     ${trainTools()}
     ${Object.keys(D.train.swaps || {}).length ? `<div class="row between" style="margin-top:10px">${chip(`${Object.keys(D.train.swaps).length} Übung(en) getauscht`, 'arrow-left-right', 'var(--vio)')}<button class="chip preset" style="--c:var(--pro)" id="resetSwaps">Zurücksetzen</button></div>` : ''}

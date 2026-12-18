@@ -668,10 +668,11 @@ const strengthFactor = () => {
 };
 const stepOf = id => D.train.step?.[id] > 0 ? D.train.step[id] : wStep(DATA.ex[id]);
 const isBar = id => typeof BAR !== 'undefined' && BAR.includes(id);
+const barKg = id => id === 'bbcurl' || id === 'bbskull' ? 10 : 20;
 const startWeight = id => {
   const e = DATA.ex[id], ew = effWeight(); if (!e || e.bw || !ew) return null;
   const step = stepOf(id);
-  return Math.max(Math.round(ew * e.r * strengthFactor() / step) * step, step, isBar(id) ? (id === 'bbcurl' ? 10 : 20) : 0);
+  return Math.max(Math.round(ew * e.r * strengthFactor() / step) * step, step, isBar(id) ? barKg(id) : 0);
 };
 /* Eigene Angabe „schaffe ich“ (Gewicht × Wdh.) in ein Arbeitsgewicht für eine Ziel-Wiederholungszahl umrechnen (Epley) */
 const rm1 = (w, r) => r <= 1 ? w : w * (1 + r / 30);
@@ -683,7 +684,7 @@ const fromKnown = (id, reps) => {
 /* Scheibenrechner für Langhantel-Übungen: was pro Seite auf die Stange kommt */
 const plates = (id, w) => {
   if (!isBar(id) || !(w > 0)) return '';
-  const imp = IMP(), W = imp ? toU(w, 'kg') : w, bar = imp ? (id === 'bbcurl' ? 25 : 45) : (id === 'bbcurl' ? 10 : 20);
+  const imp = IMP(), W = imp ? toU(w, 'kg') : w, bar = imp ? (barKg(id) === 10 ? 25 : 45) : barKg(id);
   let side = (W - bar) / 2; if (side < .01) return fmtN('Nur die Stange ({n})', `${fmt(bar)} ${imp ? 'lb' : 'kg'}`);
   const out = []; for (const p of imp ? [45, 35, 25, 10, 5, 2.5] : [25, 20, 15, 10, 5, 2.5, 1.25]) while (side >= p - .01) { out.push(p); side -= p; }
   return out.length ? fmtN('Pro Seite: {n}', out.map(p => fmt(p, 2)).join(' + ')) + ` (${fmtN('Stange {n}', `${fmt(bar)} ${imp ? 'lb' : 'kg'}`)})` : '';
@@ -747,6 +748,6 @@ function exHistory(id) {
   }
   return Object.values(days).sort((a, b) => a.d - b.d);
 }
-const ALT_GROUPS = [['legpress', 'hack', 'smithsquat', 'lunges', 'bbsquat'], ['legext'], ['legcurl', 'lyingcurl', 'rdl'], ['glute', 'abductor'], ['adductor'], ['calf'], ['chestpress', 'inclinepress', 'dbbench', 'bbbench'], ['fly', 'cablefly'], ['shoulderpress', 'dbpress', 'ohp'], ['lateral', 'cablelateral'], ['revfly', 'facepull'], ['latpull', 'closelat', 'pullup'], ['seatedrow', 'cablerow', 'dbrow', 'bbrow'], ['hyperext', 'backext', 'rdl', 'deadlift'], ['bicepsmachine', 'cablecurl', 'dbcurl', 'bbcurl'], ['pushdown', 'overheadtri', 'dipmachine', 'dips'], ['abmachine', 'cablecrunch', 'legraise']];
+const ALT_GROUPS = [['legpress', 'hack', 'smithsquat', 'lunges', 'bbsquat', 'goblet'], ['legext'], ['legcurl', 'lyingcurl', 'rdl'], ['glute', 'abductor', 'bbhip'], ['adductor'], ['calf', 'dbcalf'], ['chestpress', 'inclinepress', 'dbbench', 'bbbench'], ['fly', 'cablefly', 'dbfly'], ['shoulderpress', 'dbpress', 'ohp'], ['lateral', 'cablelateral', 'dblateral'], ['revfly', 'facepull', 'dbrevfly'], ['latpull', 'closelat', 'pullup'], ['seatedrow', 'cablerow', 'dbrow', 'bbrow'], ['hyperext', 'backext', 'rdl', 'deadlift'], ['bicepsmachine', 'cablecurl', 'dbcurl', 'bbcurl'], ['pushdown', 'overheadtri', 'dipmachine', 'dips', 'dbtri', 'bbskull'], ['abmachine', 'cablecrunch', 'legraise', 'crunch']];
 const alternatives = id => [...new Set(ALT_GROUPS.filter(g => g.includes(id)).flat())].filter(x => x !== id && avail(x));
 

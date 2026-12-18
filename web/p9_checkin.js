@@ -27,15 +27,16 @@ function checkinSheet(auto, item) {
         <textarea id="ciNote" placeholder="Notiz, z. B. „nach Pizza übel“" style="min-height:60px">${esc(c.note || '')}</textarea>
       </details>
       <button class="btn" style="--c:var(--teal);margin-top:12px;min-height:58px;font-size:18px" id="ciSave">${ic('check')}${ex ? 'Speichern' : 'Fertig'}</button>
+      ${auto ? `<button class="btn ghost" style="--c:var(--mute);margin-top:10px" id="ciSkip">${ic('skip-forward')}Überspringen, später eintragen</button>` : ''}
       ${item ? `<button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="ciDel">${ic('trash-2')}Löschen</button>` : ''}`);
     const box = $('#sbg .sheet');
-    if (first || !box) { sheet(html, {lock: !!auto}); first = false; }
+    if (first || !box) { sheet(html); first = false; }
     else { const top = box.scrollTop; box.innerHTML = '<div class="grab"></div>' + html; box.scrollTop = top; icons(); }
     const keep = () => { c.rhr = num($('#f_rhr')?.value); c.note = $('#ciNote')?.value || ''; };
     document.querySelectorAll('[data-mood]').forEach(b => b.onclick = () => { keep(); c.mood = +b.dataset.mood; Native.vibrate(15); draw(); });
     document.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { keep(); const [k, n] = b.dataset.sc.split(':'); c[k] = c[k] === +n ? 0 : +n; draw(); });
     document.querySelectorAll('[data-sym]').forEach(b => b.onclick = () => { keep(); const k = b.dataset.sym; if (k === 'none') c.sym = {}; else { const lv = ((c.sym[k] || 0) + 1) % 3; if (lv) c.sym[k] = lv; else delete c.sym[k]; } draw(); });
-    const later = $('#ciLater'); if (later) later.onclick = closeSheet;
+    ['#ciLater', '#ciSkip'].forEach(id => { const b = $(id); if (b) b.onclick = closeSheet; });
     const del = $('#ciDel'); if (del) del.onclick = () => confirmSheet('Check-in löschen?', 'Löschen', () => { D.checks = D.checks.filter(x => x.id !== item.id); commit(); });
     $('#ciSave').onclick = () => {
       keep();
@@ -189,6 +190,8 @@ function maybeCheckin() {
   if (WEB && (Cloud.state === 'loading' || Cloud.state === 'slow')) return;
   const k = dayKey(Date.now());
   if (checkOf() || D.settings.ciAsked === k) return;
+  /* Nachts nicht nerven: zwischen 0 und 5 Uhr fragt die App nicht, sondern erst beim nächsten Öffnen danach */
+  if (new Date().getHours() < 5) return;
   D.settings.ciAsked = k; save();
   checkinSheet(true);
 }

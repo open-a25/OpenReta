@@ -1758,7 +1758,7 @@ function settingsSheet() {
     {type: 'html', html: "<div class=\"section-title\">Course à pied</div>"},
     {id: 'runs', l: "Courses par semaine", v: s.runsPerWeek}, {id: 'rmin', l: "Minutes par course", u: 'min', v: s.runMinutes},
     {type: 'html', html: `<div class="section-title">${HCN}</div><div id="hcBox">${hcBoxHtml()}</div>`},
-    ...(Upd.supported() ? [{type: 'html', html: "<div class=\"section-title\">Mises à jour de l'appli</div>"}, {id: 'updCheck', l: "Rechercher automatiquement les mises à jour", type: 'toggle', v: D.settings.updCheck !== false}, {type: 'html', html: `<button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="updCheckNow">${ic('refresh-cw')}Rechercher des mises à jour maintenant</button><p class="small mute" style="margin-top:-2px;margin-bottom:12px">${fmtN("Installée : {n}", esc(Upd.mine()))}. À l'ouverture, l'appli demande à GitHub s'il y a une nouvelle version, au maximum toutes les 30 minutes. Aucune donnée te concernant n'est transmise.</p>`}] : []),
+    ...(Upd.supported() ? [{type: 'html', html: "<div class=\"section-title\">Mises à jour de l'appli</div>"}, {id: 'updCheck', l: "Rechercher automatiquement les mises à jour", type: 'toggle', v: D.settings.updCheck !== false}, {type: 'html', html: `<button class="btn ghost" style="--c:var(--teal);margin-bottom:10px" id="updCheckNow">${ic('refresh-cw')}Rechercher des mises à jour maintenant</button><p class="small mute" style="margin-top:-2px;margin-bottom:12px">${fmtN("Installée : {n}", esc(Upd.mine()))}. ${Upd.web() ? "À l'ouverture et au retour dans l'app, elle cherche une nouvelle version au plus toutes les 10 minutes. Aucune de tes données n'est envoyée." : "À l'ouverture, l'app demande à GitHub s'il y a une nouvelle version au plus toutes les 30 minutes. Aucune de tes données n'est envoyée."}</p>`}] : []),
     {type: 'html', html: "<div class=\"section-title\">IA pour photo et chat</div>"},
     ...(WEB ? [{type: 'html', html: "<p class=\"small mute\">La photo, le chat et la recherche par code-barres passent par ton compte Claude, sans clé. La première fois, Claude demande si l'appli en a le droit.</p>"}] : [{type: 'html', html: `<button class="gstart" id="openApi" style="--teal:${AI.key() ? '#16a896' : '#6166f5'}"><span class="stepico" style="--c:${AI.key() ? 'var(--teal)' : 'var(--ind)'};width:46px;height:46px">${ic(AI.key() ? 'plug-zap' : 'plug')}</span><div><b>Connecter l'IA (facultatif)</b><span>${AI.key() ? fmtN("Connecté à {n}", AI.name()) : "Pour la photo et le chat, p. ex. gratuit avec Google Gemini"}</span></div>${ic('chevron-right')}</button>`}]),
     ...(WEB ? [] : [{type: 'html', html: `<p class="small mute" style="margin-top:-2px;margin-bottom:12px">Le plus simple avec Google Gemini : une clé gratuite via Google AI Studio, jusqu'à une limite quotidienne. Ou OpenAI ou Anthropic Claude avec ton propre crédit. La clé reste uniquement sur cet appareil.</p>`}]),
@@ -4528,7 +4528,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.24';
+const APP_VERSION = '1.25';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Gratuit, sans pub, par des utilisateurs pour des utilisateurs.</p>
@@ -4555,20 +4555,31 @@ function consentSheet(then) {
   $('#c18Info').onclick = () => { aboutSheet(); const b = $('.sheet [data-close]'); if (b) b.onclick = e => { e.stopPropagation(); consentSheet(then); }; };
 }
 
-/* ---------- App-Update (nur Android-APK): neue Version auf GitHub finden und installieren ---------- */
+/* ---------- App-Update: Android-APK von GitHub installieren, Web-App (z. B. Safari-Homescreen) frisch laden ---------- */
 const UPD_API = 'https://api.github.com/repos/open-a25/OpenReta/releases/latest';
 const UPD_KEY = 'reta.upd';
 const Upd = {
-  supported: () => IS_APP && !IOS && typeof AndroidApp.updateInstall === 'function',
+  web: () => !IS_APP && !WEB && /^https?:$/.test(location.protocol),
+  supported() { return this.web() || (IS_APP && !IOS && typeof AndroidApp.updateInstall === 'function'); },
   st: (() => { try { return JSON.parse(localStorage.getItem('reta.upd') || '{}') || {}; } catch (e) { return {}; } })(),
   phase: '', pct: 0, err: '',
   keep() { try { localStorage.setItem(UPD_KEY, JSON.stringify(this.st)); } catch (e) {} },
-  mine() { try { return AndroidApp.appVersion() || APP_VERSION; } catch (e) { return APP_VERSION; } },
+  mine() { if (this.web()) return APP_VERSION; try { return AndroidApp.appVersion() || APP_VERSION; } catch (e) { return APP_VERSION; } },
   newer(a, b) { const x = String(a).replace(/^v/i, '').split('.').map(Number), y = String(b).replace(/^v/i, '').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; },
   avail() { return this.supported() && this.st.ver && this.st.url && this.newer(this.st.ver, this.mine()) ? this.st : null; },
   async check(force) {
     if (!this.supported() || (!force && D.settings.updCheck === false)) return null;
-    if (!force && Date.now() - (this.st.at || 0) < 30 * 60e3) return this.avail();
+    if (!force && Date.now() - (this.st.at || 0) < (this.web() ? 10 : 30) * 60e3) return this.avail();
+    if (this.web()) {
+      /* Web-App: kleine Versionsdatei vom selben Server, am Cache vorbei */
+      const res = await fetch('version.json?t=' + Date.now(), {cache: 'no-store'});
+      if (!res.ok) { this.st.at = Date.now() - 5 * 60e3; this.keep(); throw new Error('HTTP ' + res.status); }
+      const j = await res.json(), was = this.st.ver;
+      this.st = {...this.st, at: Date.now(), ver: String(j.v || ''), url: 'web', size: 0, notes: String(j.notes || '').slice(0, 1500), page: ''};
+      if (was !== this.st.ver) this.st.later = '';
+      this.keep();
+      return this.avail();
+    }
     const res = await xfetch(UPD_API, {headers: {accept: 'application/vnd.github+json'}});
     if (!res.ok) { this.st.at = Date.now() - 20 * 60e3; this.keep(); throw new Error('HTTP ' + res.status); }
     const j = await res.json(), apk = (j.assets || []).find(a => /\.apk$/i.test(a.name || ''));
@@ -4584,8 +4595,23 @@ function updBanner() {
   if (!u || (u.later === u.ver && Date.now() - (u.laterAt || 0) < 24 * 3600e3)) return '';
   return `<div class="gbox" style="--c:var(--teal);margin:0 0 12px">${ic('download')}<span><b>${fmtN("Mise à jour vers la version {n} disponible", esc(u.ver))}</b> Tes données sont conservées.<br><span class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="chip preset" style="--c:var(--teal)" id="updOpen">${ic('refresh-cw')}Mettre à jour</button><button class="chip preset" style="--c:var(--mute)" id="updLater">Plus tard</button></span></span></div>`;
 }
+/* Web-App neu laden: Seite und App-Datei frisch vom Server holen, dann neu starten. Daten im Browser bleiben. */
+async function updWebGo(btn) {
+  save(); if (btn) { btn.disabled = true; btn.innerHTML = ic('loader') + "Chargement …"; }
+  const L = document.documentElement.lang || 'de', v = Upd.st.ver || APP_VERSION, base = location.href.split('#')[0].split('?')[0];
+  await Promise.all([base, './', 'index.html', `app.${L}.js?v=${encodeURIComponent(v)}`, `app.${L}.js`].map(u => fetch(u, {cache: 'reload'}).catch(() => null)));
+  try { localStorage.setItem('openreta.webv', v); } catch (e) {}
+  location.reload();
+}
 function updBody() {
   const u = Upd.avail();
+  if (Upd.web()) {
+    if (!u) return `<p class="small mute">${Upd.err ? esc(Upd.err) : fmtN("Tu as la dernière version ({n}).", esc(Upd.mine()))}</p><button class="btn" data-close>Terminé</button><button class="btn ghost" style="--c:var(--teal);margin-top:10px" id="updWeb">${ic('rotate-ccw')}Recharger quand même</button>`;
+    return `<p class="small mute" style="margin-top:0">${fmtN("Installée : {n}", esc(Upd.mine()))}. ${fmtN("Nouvelle : {n}", esc(u.ver))}.</p>
+    ${u.notes ? `<details class="small" style="margin-bottom:12px"><summary><b>Nouveautés</b></summary><div style="white-space:pre-wrap;margin-top:6px">${esc(u.notes)}</div></details>` : ''}
+    <button class="btn" style="--c:var(--teal)" id="updWeb">${ic('download')}Mettre à jour</button>
+    <p class="small mute" style="margin-bottom:0">L'app se recharge. Tes données restent sur cet appareil.</p>`;
+  }
   if (!u) return `<p class="small mute">${Upd.err ? esc(Upd.err) : fmtN("Tu as la dernière version ({n}).", esc(Upd.mine()))}</p><button class="btn" data-close>Terminé</button>`;
   const size = u.size ? ` (${fmt(u.size / 1048576, 1)} Mo)` : '';
   if (Upd.phase === 'load' || Upd.phase === 'install') return `<p><b>${Upd.phase === 'install' ? "Transmission à Android …" : "Téléchargement …"}</b></p>${bar(Math.max(Upd.pct, 0) / 100, 'var(--teal)')}<p class="small mute" style="margin-top:8px">${Upd.pct >= 0 ? Upd.pct + ' %' : ''} Garde l'appli ouverte en attendant.</p>`;
@@ -4604,6 +4630,7 @@ function updSheet() {
 }
 function updRefresh() { const b = $('#updBox'); if (!b) return; b.innerHTML = updBody(); icons(); updWire(); }
 function updWire() {
+  const w = $('#updWeb'); if (w) w.onclick = () => updWebGo(w);
   const a = $('#updAllow'); if (a) a.onclick = () => AndroidApp.updateOpenSettings();
   const g = $('#updGo'); if (g) g.onclick = () => { save(); Upd.phase = 'load'; Upd.pct = 0; Upd.err = ''; updRefresh(); AndroidApp.updateInstall(Upd.avail().url); };
 }
@@ -5015,6 +5042,8 @@ if (WEB) cloudInit(); else if (!D.profile) startOnboarding();
 syncReminder(); syncExpReminder(); syncPhotoReminder();
 if (HC.on()) setTimeout(() => hcPull(false), 800);
 setTimeout(() => updAuto(false), 2500);
+/* Web-App vom Homescreen wird oft nur fortgesetzt statt neu gestartet: dann auch nach Updates schauen */
+if (Upd.web()) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updAuto(false); });
 /* Spritzengröße wählen (Rechner) */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-syr]'); if (!b) return;

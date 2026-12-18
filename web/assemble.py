@@ -21,6 +21,9 @@ open(A+'/index.html','w').write(html)
 for f in ('lucide.min.js', 'zxing.min.js', 'jspdf.min.js'): shutil.copy(f'{V}/{f}', f'{A}/lib/{f}')
 for w in (600,700,800,900): shutil.copy(f'{V}/fonts/nunito-{w}.woff2', f'{A}/fonts/nunito-{w}.woff2')
 for f in os.listdir(W+'/pwa'): shutil.copy(f'{W}/pwa/{f}', f'{A}/{f}')
+import re as _re
+_v=_re.search(r"APP_VERSION = '([0-9.]+)'", open(W+'/p11_report.js').read()).group(1)
+json.dump({'v': _v}, open(A+'/version.json','w'))
 print('assembled', len(js))
 # Kopie für GitHub Pages
 D=ROOT+'/docs'

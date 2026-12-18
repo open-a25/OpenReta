@@ -2313,5 +2313,10 @@
 "Studio gespeichert": "Gym saved",
 "Gibt es in meinem Studio nicht": "My gym doesn't have this",
 "Kommt nicht mehr in den Plan. Heute: {n}": "Won't be in the plan any more. Today: {n}",
-"Diese Woche: 1 Satz weniger pro Übung, gleiches Gewicht, aber 3 bis 4 Wdh. Reserve. Danach geht es mit frischer Kraft weiter.": "This week: 1 set fewer per exercise, same weight, but 3 to 4 reps in reserve. Then you continue with fresh strength."
+"Diese Woche: 1 Satz weniger pro Übung, gleiches Gewicht, aber 3 bis 4 Wdh. Reserve. Danach geht es mit frischer Kraft weiter.": "This week: 1 set fewer per exercise, same weight, but 3 to 4 reps in reserve. Then you continue with fresh strength.",
+"Beim Öffnen und beim Zurückkehren in die App schaut sie höchstens alle 10 Minuten nach einer neuen Version. Dabei werden keine Daten von dir übertragen.": "When you open or return to the app, it checks for a new version at most every 10 minutes. None of your data is sent.",
+"Beim Öffnen fragt die App höchstens alle 30 Minuten bei GitHub nach einer neuen Version. Dabei werden keine Daten von dir übertragen.": "When opened, the app asks GitHub for a new version at most every 30 minutes. None of your data is sent.",
+"Wird geladen …": "Loading …",
+"Trotzdem neu laden": "Reload anyway",
+"Die App lädt sich neu. Deine Daten bleiben auf diesem Gerät erhalten.": "The app reloads. Your data stays on this device."
 }

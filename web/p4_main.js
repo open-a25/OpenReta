@@ -219,6 +219,8 @@ if (WEB) cloudInit(); else if (!D.profile) startOnboarding();
 syncReminder(); syncExpReminder(); syncPhotoReminder();
 if (HC.on()) setTimeout(() => hcPull(false), 800);
 setTimeout(() => updAuto(false), 2500);
+/* Web-App vom Homescreen wird oft nur fortgesetzt statt neu gestartet: dann auch nach Updates schauen */
+if (Upd.web()) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updAuto(false); });
 /* Spritzengröße wählen (Rechner) */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-syr]'); if (!b) return;

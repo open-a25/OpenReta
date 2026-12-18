@@ -446,6 +446,6 @@ path.draw{animation:fadein .8s ease-out}
 <script src="lib/lucide.min.js"></script>
 <script src="lib/zxing.min.js"></script>
 <script src="lib/jspdf.min.js"></script>
-<script>(function(){var A=window.__LANGS||['de'],L;try{L=localStorage.getItem('openreta.lang')}catch(e){}if(!L){L=(navigator.language||'de').slice(0,2).toLowerCase()}if(A.indexOf(L)<0)L=A.indexOf('en')>=0?'en':'de';document.documentElement.lang=L;if(L==='ar')document.documentElement.dir='rtl';window.__LANG=L;document.write('<script src="app.'+L+'.js"><\/script>')})()</script>
+<script>(function(){var A=window.__LANGS||['de'],L;try{L=localStorage.getItem('openreta.lang')}catch(e){}if(!L){L=(navigator.language||'de').slice(0,2).toLowerCase()}if(A.indexOf(L)<0)L=A.indexOf('en')>=0?'en':'de';document.documentElement.lang=L;if(L==='ar')document.documentElement.dir='rtl';window.__LANG=L;var V='';try{V=localStorage.getItem('openreta.webv')||''}catch(e){}document.write('<script src="app.'+L+'.js'+(V&&/^https?:$/.test(location.protocol)?'?v='+encodeURIComponent(V):'')+'"><\/script>')})()</script>
 </body>
 </html>

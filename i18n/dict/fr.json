@@ -2313,5 +2313,10 @@
 "Studio gespeichert": "Salle enregistrée",
 "Gibt es in meinem Studio nicht": "Pas dans ma salle",
 "Kommt nicht mehr in den Plan. Heute: {n}": "Ne sera plus dans le programme. Aujourd'hui : {n}",
-"Diese Woche: 1 Satz weniger pro Übung, gleiches Gewicht, aber 3 bis 4 Wdh. Reserve. Danach geht es mit frischer Kraft weiter.": "Cette semaine : 1 série de moins par exercice, même charge, mais 3 à 4 rép. en réserve. Ensuite on repart avec des forces fraîches."
+"Diese Woche: 1 Satz weniger pro Übung, gleiches Gewicht, aber 3 bis 4 Wdh. Reserve. Danach geht es mit frischer Kraft weiter.": "Cette semaine : 1 série de moins par exercice, même charge, mais 3 à 4 rép. en réserve. Ensuite on repart avec des forces fraîches.",
+"Beim Öffnen und beim Zurückkehren in die App schaut sie höchstens alle 10 Minuten nach einer neuen Version. Dabei werden keine Daten von dir übertragen.": "À l'ouverture et au retour dans l'app, elle cherche une nouvelle version au plus toutes les 10 minutes. Aucune de tes données n'est envoyée.",
+"Beim Öffnen fragt die App höchstens alle 30 Minuten bei GitHub nach einer neuen Version. Dabei werden keine Daten von dir übertragen.": "À l'ouverture, l'app demande à GitHub s'il y a une nouvelle version au plus toutes les 30 minutes. Aucune de tes données n'est envoyée.",
+"Wird geladen …": "Chargement …",
+"Trotzdem neu laden": "Recharger quand même",
+"Die App lädt sich neu. Deine Daten bleiben auf diesem Gerät erhalten.": "L'app se recharge. Tes données restent sur cet appareil."
 }

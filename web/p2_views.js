@@ -201,6 +201,9 @@ function calcOut(anim = true) {
     ${note ? `<div class="gbox" style="--c:var(--ora);margin-top:10px">${ic('triangle-alert')}<span>${esc(note)}</span></div>` : off ? `<p class="small mute" style="margin:8px 0 0">${ic('ruler')} ${fmtN('Striche alle {n} E', step)}: ${fmtN('{n} E liegt zwischen', fmt(units))} ${Math.floor(units / step) * step} ${fmtN('und {n}', Math.ceil(units / step) * step)}.</p>` : ''}`;
 }
 
+const equipLine = () => D.train.equip === 1 ? 'Nur Geräte mit Steckgewicht und Kabelzug.' : D.train.equip === 2 ? 'Alles: Geräte, Kurzhanteln, Langhantel, Klimmzugstange und Dipbarren.' : 'Geräte, Kabelzug, Kurzhanteln, Bank und Multipresse.';
+/* „Was schaffst du schon?“ und „Mein Studio“ */
+const trainTools = () => { const nk = Object.keys(D.train.known || {}).length, ne = (D.train.noEq || []).length; return `<div class="two" style="gap:8px;margin-top:12px"><button class="btn ghost" style="--c:var(--pro);padding:10px" id="knownBtn">${ic('weight')}Was schaffst du schon?${nk ? ` (${nk})` : ''}</button><button class="btn ghost" style="--c:var(--teal);padding:10px" id="gymBtn">${ic('building-2')}Mein Studio${ne ? ` (−${ne})` : ''}</button></div>`; };
 const leanLine = () => {
   const w = lastW(); if (!w) return 'Trag dein Gewicht ein, dann passen die Startgewichte zu dir.';
   const b = lastBfEntry(), mu = lastMuEntry();
@@ -230,8 +233,9 @@ function train() {
     ${opt('dur', [[30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min']], 'Dauer pro Training')}
     ${opt('days', [[2, '2×'], [3, '3×'], [4, '4×'], [5, '5×']], 'Trainings pro Woche')}
     ${opt('level', [[0, 'Einsteiger'], [1, 'Fortgeschritten']], 'Erfahrung')}
-    ${opt('equip', [[0, 'Geräte und Hanteln'], [1, 'Nur Geräte']], 'Ausrüstung')}
-    <p class="small mute" style="margin:0">${D.train.equip ? 'Nur Geräte mit Steckgewicht und Kabelzug.' : 'Geräte, Kabelzug, Kurzhanteln, Bank und Multipresse.'} ${leanLine()}</p>
+    ${opt('equip', [[1, 'Nur Geräte'], [0, 'Mit Hanteln'], [2, 'Mit Langhantel']], 'Ausrüstung')}
+    <p class="small mute" style="margin:0">${equipLine()} ${leanLine()}</p>
+    ${trainTools()}
     ${Object.keys(D.train.swaps || {}).length ? `<div class="row between" style="margin-top:10px">${chip(`${Object.keys(D.train.swaps).length} Übung(en) getauscht`, 'arrow-left-right', 'var(--vio)')}<button class="chip preset" style="--c:var(--pro)" id="resetSwaps">Zurücksetzen</button></div>` : ''}
   </section>
   <section class="card">
@@ -239,6 +243,8 @@ function train() {
     <div style="font-size:26px;font-weight:900;line-height:1.1">${day.t}</div>
     <div class="mute" style="margin-bottom:10px">${day.f}, etwa ${day.min} min</div>
     <div class="chips" style="margin-bottom:6px">${chip(`${day.ex.length} Übungen`, 'list', 'var(--vio)')}${chip(`${sets} Sätze`, 'layers', 'var(--teal)')}${chip(WARMUP + ' min aufwärmen', 'flame', 'var(--ora)')}</div>
+    ${(() => { const b = blockRir(); return b ? `<div class="gbox" style="--c:var(--ind);margin-bottom:8px">${ic('trending-up')}<span>${fmtN('Woche {n}', `${b.n} / ${b.m}`)}: ${fmtN('Ziel {n} Wdh. Reserve im letzten Satz.', b.rir)} ${b.rir === 3 ? 'Ruhig einsteigen.' : b.rir === 2 ? 'Jetzt etwas härter.' : 'Härteste Woche vor der leichteren Woche.'}</span></div>` : ''; })()}
+    ${(() => { const miss = day.ex.filter(e => !DATA.ex[e.id].bw && !lastSets(e.id).length && !D.train.known?.[e.id]).length; return miss ? `<button class="gbox" style="--c:var(--pro);margin-bottom:8px;width:100%;text-align:left;border:0;cursor:pointer" id="knownBtn2">${ic('weight')}<span>${fmtN('Bei {n} Übungen fehlt dein Gewicht. Trag ein, was du schon schaffst, dann passen die Gewichte ab dem ersten Training.', miss)}</span></button>` : ''; })()}
     <div class="list">${day.ex.map(e => exRow(e.id, e.sets)).join('')}</div>
     <div style="margin-top:12px"><button class="btn" style="--c:var(--vio)" id="startW">${ic('play')}Training starten</button></div>
   </section>
@@ -404,6 +410,8 @@ function sessionView() {
     <div class="row" style="align-items:flex-start">${figCanvas(e.id, 52)}<div style="flex:1"><b>${esc(ex.n)}</b><div class="small mute">${esc(ex.eq)}, ${pl.sets} × ${pl.r[0]} bis ${pl.r[1]} Wdh.</div></div>${muscleFig(primaryOf(e.id), 46)}</div>
     <div class="chips" style="margin-top:8px"><button class="chip preset" style="--c:var(--vio)" data-ex="${e.id}">${ic('circle-play')}So geht's</button>${alternatives(e.id).length ? `<button class="chip preset" style="--c:var(--ind)" data-swap="${ei}">${ic('arrow-left-right')}Tauschen</button>` : ''}${e.sets.some(x => x.done) ? '' : `<button class="chip preset" style="--c:var(--ora)" data-busy="${ei}">${ic('user-x')}Besetzt</button>`}</div>
     <div class="small" style="margin-top:8px;color:var(--mute)">${ic('lightbulb', 'var(--carb)')} ${esc(e.hint)}</div>
+    ${D.train.note?.[e.id] ? `<div class="small" style="margin-top:6px;font-weight:800;color:var(--ind)">${ic('sticky-note', 'var(--ind)')} ${esc(D.train.note[e.id])}</div>` : ''}
+    ${(() => { const nx = e.sets.find(x => !x.done) || e.sets[e.sets.length - 1], p = plates(e.id, nx?.w); return p ? `<div class="small" style="margin-top:6px;font-weight:800;color:var(--pro)">${ic('disc', 'var(--pro)')} ${p}</div>` : ''; })()}
     ${D.train.warmup && warmupSets(e.id, e.sets[0]?.w).length ? `<div class="small" style="margin-top:6px;color:var(--ora);font-weight:800">${ic('flame', 'var(--ora)')} Aufwärmen: ${warmupSets(e.id, e.sets[0].w).map(w => `${w.r} × ${fmt(w.w)} kg`).join(', dann ')}</div>` : ''}
     ${e.sets.map((st, si) => `<div class="set ${st.done ? 'done' : ''} ${D.train.rir ? 'rir' : ''}"><span class="n">${si + 1}</span><input aria-label="${IMP() ? 'lb' : 'kg'}" inputmode="decimal" value="${fmt(toU(st.w, 'kg'), IMP() ? 1 : 2)}" data-w="${ei}-${si}"><input aria-label="Wiederholungen" inputmode="numeric" value="${st.r}" data-r="${ei}-${si}">${D.train.rir ? `<input aria-label="Wiederholungen übrig" inputmode="numeric" placeholder="–" value="${st.rir ?? ''}" data-rir="${ei}-${si}">` : ''}<button class="ck" data-ck="${ei}-${si}" aria-label="Satz abhaken">${ic('check')}</button></div>`).join('')}
     <div class="set ${D.train.rir ? 'rir' : ''} small mute" style="margin-top:2px;text-align:center"><span></span><span>${perHand(ex) ? 'kg/Hand' : 'kg'}</span><span>Wdh.</span>${D.train.rir ? '<span>übrig</span>' : ''}<span></span></div>

@@ -151,16 +151,18 @@ const KEY = 'reta.v1';
 const defaults = () => ({
   v: 1,
   profile: null,
-  settings: {half: 6, interval: 7, remind: true, remindHour: 9, apiKey: '', model: 'claude-sonnet-5-5', runsPerWeek: 2, runMinutes: 30, health: false, addSport: true},
+  settings: {half: 6, interval: 7, remind: true, remindHour: 9, apiKey: '', model: 'claude-haiku-5-5', runsPerWeek: 2, runMinutes: 30, health: false, addSport: true},
   goals: {kcal: 2000, p: 140, c: 0, f: 0},
   inj: [], vials: [], outs: [], weights: [], foods: [], favs: [], workouts: [], photos: [], checks: [], skips: [], people: [],
-  train: {mode: 1, pick: ['ruecken', 'bizeps'], cdur: 60, dur: 60, days: 3, level: 0, equip: 0, dayIndex: 0, swaps: {}, warmup: 1, rir: 1, deloadEvery: 8, deloadDone: 0, deloadUntil: 0, deloadWeek: 0},
+  train: {mode: 1, pick: ['ruecken', 'bizeps'], cdur: 60, dur: 60, days: 3, level: 0, equip: 0, dayIndex: 0, swaps: {}, warmup: 1, rir: 1, deloadEvery: 8, deloadDone: 0, deloadUntil: 0, deloadWeek: 0, known: {}, step: {}, note: {}, noEq: []},
   calc: {vial: 10, water: 2, dose: 2},
   hc: {last: 0, seen: [], pushed: false},
   steps: {},
   session: null
 });
 function normalize(x) {
+  /* Früheres Standardmodell war langsam: auf das schnelle Modell umstellen */
+  if (x && x.settings && x.settings.model === 'claude-sonnet-5-5') x.settings.model = 'claude-haiku-5-5';
   const d = defaults();
   if (!x || typeof x !== 'object') return d;
   for (const k of Object.keys(d)) {
@@ -646,7 +648,7 @@ function badges() {
 
 /* ---------- Training: Startgewichte und Steigerung ---------- */
 const perHand = e => /Kurzhantel|pro Hand|pro Arm|pro Seite/.test(e.eq + e.tip);
-const incFor = id => { const e = DATA.ex[id]; if (e.bw) return 0; return IMP() ? fromU(e.co && e.lo && !perHand(e) ? 10 : 5, 'kg') : perHand(e) ? 2 : (e.co && e.lo ? 5 : 2.5); };
+const incFor = id => { const e = DATA.ex[id]; if (e.bw) return 0; const own = D.train.step?.[id]; if (own > 0) return own; return IMP() ? fromU(e.co && e.lo && !perHand(e) ? 10 : 5, 'kg') : perHand(e) ? 2 : (e.co && e.lo ? 5 : 2.5); };
 /* Gewichtsschritte: metrisch 1 kg (Kurzhanteln) bzw. 2,5 kg, imperial 5 lb */
 const wStep = e => IMP() ? fromU(5, 'kg') : perHand(e) ? 1 : 2.5;
 /* Muskelmasse der Waage: Werte über ~55 % des Gewichts sind meist „Muskelmasse“ (fast fettfreie Masse), darunter Skelettmuskel */
@@ -664,12 +666,46 @@ const strengthFactor = () => {
   const a = age(); if (a) { if (a >= 60) f *= .75; else if (a >= 45) f *= .85; }
   return f;
 };
+const stepOf = id => D.train.step?.[id] > 0 ? D.train.step[id] : wStep(DATA.ex[id]);
+const isBar = id => typeof BAR !== 'undefined' && BAR.includes(id);
 const startWeight = id => {
   const e = DATA.ex[id], ew = effWeight(); if (!e || e.bw || !ew) return null;
-  const step = wStep(e);
-  return Math.max(Math.round(ew * e.r * strengthFactor() / step) * step, step);
+  const step = stepOf(id);
+  return Math.max(Math.round(ew * e.r * strengthFactor() / step) * step, step, isBar(id) ? (id === 'bbcurl' ? 10 : 20) : 0);
 };
-const plannedFor = (id, sets = 3) => { const e = DATA.ex[id]; if (e.bw) return {sets, r: [12, 20], rest: 60}; return e.co ? {sets, r: D.train.level ? [6, 10] : [8, 12], rest: 120} : {sets, r: [10, 15], rest: 75}; };
+/* Eigene Angabe „schaffe ich“ (Gewicht × Wdh.) in ein Arbeitsgewicht für eine Ziel-Wiederholungszahl umrechnen (Epley) */
+const rm1 = (w, r) => r <= 1 ? w : w * (1 + r / 30);
+const fromKnown = (id, reps) => {
+  const k = D.train.known?.[id]; if (!k || !(k.w > 0) || !(k.r > 0)) return null;
+  const step = stepOf(id), w = rm1(k.w, k.r) / (1 + reps / 30);
+  return Math.max(Math.floor(w / step + 1e-6) * step, step);
+};
+/* Scheibenrechner für Langhantel-Übungen: was pro Seite auf die Stange kommt */
+const plates = (id, w) => {
+  if (!isBar(id) || !(w > 0)) return '';
+  const imp = IMP(), W = imp ? toU(w, 'kg') : w, bar = imp ? (id === 'bbcurl' ? 25 : 45) : (id === 'bbcurl' ? 10 : 20);
+  let side = (W - bar) / 2; if (side < .01) return fmtN('Nur die Stange ({n})', `${fmt(bar)} ${imp ? 'lb' : 'kg'}`);
+  const out = []; for (const p of imp ? [45, 35, 25, 10, 5, 2.5] : [25, 20, 15, 10, 5, 2.5, 1.25]) while (side >= p - .01) { out.push(p); side -= p; }
+  return out.length ? fmtN('Pro Seite: {n}', out.map(p => fmt(p, 2)).join(' + ')) + ` (${fmtN('Stange {n}', `${fmt(bar)} ${imp ? 'lb' : 'kg'}`)})` : '';
+};
+/* Block mit steigender Anstrengung: anfangs mehr Reserve, kurz vor der leichteren Woche am härtesten */
+const blockRir = () => {
+  const st = deloadState(); if (!st.every || st.on) return null;
+  const m = Math.max(st.every - 1, 1), n = Math.min((st.weeks || 0) + 1, m);
+  return {n, m, rir: n <= m / 3 ? 3 : n <= 2 * m / 3 ? 2 : 1};
+};
+/* Im Training: Satz klar zu leicht (deutlich über dem Bereich oder viel Reserve) → folgende Sätze schwerer */
+function bumpUp(ei, si) {
+  const ex = D.session.ex[ei], st = ex.sets[si], e = DATA.ex[ex.id]; if (!e || e.bw || !(st.w > 0) || D.session.deload) return;
+  const pl = plannedFor(ex.id, ex.sets.length), easy = st.r >= pl.r[1] + 2 || (st.rir !== '' && st.rir != null && st.rir >= 5 && st.r >= pl.r[0]);
+  if (!easy) return;
+  const step = stepOf(ex.id), est = rm1(st.w, st.rir > 0 ? st.r + st.rir : st.r) / (1 + (pl.r[0] + 2) / 30);
+  const nw = Math.max(Math.floor(est / step + 1e-6) * step, st.w + incFor(ex.id) || st.w + step);
+  let n = 0; for (const x of ex.sets.slice(si + 1)) if (!x.done && x.w <= st.w) { x.w = nw; x.r = pl.r[0]; n++; }
+  if (n) { ex.bumped = nw; toast(fmtN('Stark! Nächste Sätze mit {n}', `${fmt(toU(nw, 'kg'), 1)} ${IMP() ? 'lb' : 'kg'}`)); }
+}
+const lastDate = id => { for (let i = D.workouts.length - 1; i >= 0; i--) { const w = D.workouts[i]; if (w.kind === 'kraft' && (w.sets || []).some(x => x.ex === id)) return w.d; } return 0; };
+const plannedFor = (id, sets = 3) => { const e = DATA.ex[id]; if (e.bw) return e.co ? {sets, r: D.train.level ? [6, 12] : [4, 10], rest: 120} : {sets, r: [12, 20], rest: 60}; return e.co ? {sets, r: D.train.level ? [6, 10] : [8, 12], rest: 120} : {sets, r: [10, 15], rest: 75}; };
 function lastSets(id) {
   for (let i = D.workouts.length - 1; i >= 0; i--) {
     const w = D.workouts[i]; if (w.kind !== 'kraft') continue;
@@ -678,7 +714,13 @@ function lastSets(id) {
   return [];
 }
 function suggest(id, sets = 3) {
-  const e = DATA.ex[id], pl = plannedFor(id, sets), last = lastSets(id), inc = incFor(id);
+  const e = DATA.ex[id], pl = plannedFor(id, sets), inc = incFor(id), kn = D.train.known?.[id];
+  /* Neue eigene Angabe schlägt alte Trainingsdaten */
+  const last = kn && kn.d > lastDate(id) ? [] : lastSets(id);
+  if (!last.length && kn && kn.w > 0 && !e.bw) {
+    const w = fromKnown(id, pl.r[0] + 1);
+    return {w, text: fmtN('Aus deiner Angabe ({n}):', `${fmt(kn.w)} kg × ${kn.r}`) + ` ${fmt(w)} kg${perHand(e) ? ' pro Hand' : ''} ` + fmtN('für {n} Wdh.', `${pl.r[0]} bis ${pl.r[1]}`) + ' Schaffst du mehr, geht es beim nächsten Satz hoch.'};
+  }
   if (!last.length) {
     if (e.bw) return {w: 0, text: `Erstes Mal: ${pl.r[0]} bis ${pl.r[1]} saubere Wiederholungen mit eigenem Körpergewicht.`};
     const w = startWeight(id);
@@ -689,9 +731,10 @@ function suggest(id, sets = 3) {
   const rirs = work.map(x => x.rir).filter(x => x != null && x !== ''), rir = rirs.length ? rirs.reduce((a, b) => a + +b, 0) / rirs.length : null;
   const rirTxt = rir != null ? `, im Schnitt ${fmt(rir)} Wdh. Reserve` : '';
   if (e.bw && top === 0) return {w: 0, text: `Letztes Mal ${reps} Wdh.${rirTxt}. Versuch heute in jedem Satz 1 mehr.`};
-  if (work.some(x => x.r >= pl.r[1] + 4) || (rir != null && rir >= 4 && work.every(x => x.r >= pl.r[0]))) { const n = top + 2 * inc; return {w: n, text: `Letztes Mal deutlich zu leicht (${reps} Wdh.${rirTxt}). Heute ${fmt(n)} kg.`}; }
+  if (work.some(x => x.r >= pl.r[1] + 4) || (rir != null && rir >= 4 && work.every(x => x.r >= pl.r[0]))) { const best = Math.max(...work.map(x => x.r + (rir != null ? Math.min(rir, 6) : 0))), step = stepOf(id), n = Math.max(top + 2 * inc, Math.floor(rm1(top, best) / (1 + (pl.r[0] + 1) / 30) / step + 1e-6) * step); return {w: n, text: `Letztes Mal deutlich zu leicht (${reps} Wdh.${rirTxt}). Heute ${fmt(n)} kg.`}; }
   if (work.length >= pl.sets && work.every(x => x.r >= pl.r[1])) { const n = top + inc; return {w: n, text: `Alle Sätze mit ${pl.r[1]} Wdh. geschafft${rirTxt}. Heute ${fmt(n)} kg und wieder bei ${pl.r[0]} Wdh. starten.`}; }
-  if (work.every(x => x.r < pl.r[0]) && top > inc) { const n = top - inc; return {w: n, text: `Letztes Mal zu schwer (${reps} Wdh.). Heute ${fmt(n)} kg und sauber ${pl.r[0]} bis ${pl.r[1]} Wdh.`}; }
+  /* Nicht automatisch runtergehen: beim Gewicht bleiben und sich in den Bereich hocharbeiten */
+  if (work.every(x => x.r < pl.r[0]) && top > inc) return {w: top, text: `Letztes Mal ${fmt(top)} kg mit ${reps} Wdh. Bleib dran und arbeite dich auf ${pl.r[0]} Wdh. hoch, dann geht es weiter rauf.`};
   if (rir != null && rir >= 3 && inc) { const n = top + inc; return {w: n, text: `Letztes Mal ${reps} Wdh. mit viel Reserve${rirTxt}. Heute ${fmt(n)} kg.`}; }
   return {w: top, text: `Letztes Mal ${fmt(top)} kg mit ${reps} Wdh.${rirTxt}. Gleiches Gewicht, Ziel: 1 Wdh. mehr pro Satz${D.train.rir ? ', 1 bis 2 Wdh. Reserve' : ''}.`};
 }
@@ -704,6 +747,6 @@ function exHistory(id) {
   }
   return Object.values(days).sort((a, b) => a.d - b.d);
 }
-const ALT_GROUPS = [['legpress', 'hack', 'smithsquat', 'lunges'], ['legext'], ['legcurl', 'lyingcurl', 'rdl'], ['glute', 'abductor'], ['adductor'], ['calf'], ['chestpress', 'inclinepress', 'dbbench'], ['fly', 'cablefly'], ['shoulderpress', 'dbpress'], ['lateral', 'cablelateral'], ['revfly', 'facepull'], ['latpull', 'closelat'], ['seatedrow', 'cablerow', 'dbrow'], ['hyperext', 'backext', 'rdl'], ['bicepsmachine', 'cablecurl', 'dbcurl'], ['pushdown', 'overheadtri', 'dipmachine'], ['abmachine', 'cablecrunch', 'legraise']];
-const alternatives = id => [...new Set(ALT_GROUPS.filter(g => g.includes(id)).flat())].filter(x => x !== id && DATA.ex[x] && !(D.train.equip === 1 && FREE.includes(x)));
+const ALT_GROUPS = [['legpress', 'hack', 'smithsquat', 'lunges', 'bbsquat'], ['legext'], ['legcurl', 'lyingcurl', 'rdl'], ['glute', 'abductor'], ['adductor'], ['calf'], ['chestpress', 'inclinepress', 'dbbench', 'bbbench'], ['fly', 'cablefly'], ['shoulderpress', 'dbpress', 'ohp'], ['lateral', 'cablelateral'], ['revfly', 'facepull'], ['latpull', 'closelat', 'pullup'], ['seatedrow', 'cablerow', 'dbrow', 'bbrow'], ['hyperext', 'backext', 'rdl', 'deadlift'], ['bicepsmachine', 'cablecurl', 'dbcurl', 'bbcurl'], ['pushdown', 'overheadtri', 'dipmachine', 'dips'], ['abmachine', 'cablecrunch', 'legraise']];
+const alternatives = id => [...new Set(ALT_GROUPS.filter(g => g.includes(id)).flat())].filter(x => x !== id && avail(x));
 

@@ -674,12 +674,75 @@ function exSheet(id, sets = 3) {
   sheet(`<div style="color:var(--ink)">${figCanvas(id, 230).replace('class="fig"', 'class="fig" style="width:100%;height:230px;display:block"')}</div>
   <h2 style="margin-top:14px;font-size:26px">${esc(e.n)}</h2><div class="mute" style="margin-top:-8px;margin-bottom:12px">${esc(e.eq)}</div>
   <div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px">${[[pl.sets, 'Sätze', 'var(--vio)'], [`${pl.r[0]} bis ${pl.r[1]}`, 'Wdh.', 'var(--teal)'], [pl.rest >= 60 ? fmt(pl.rest / 60) + ' min' : pl.rest + ' s', 'Pause', 'var(--ind)']].map(x => `<div class="card" style="margin:0;padding:10px;text-align:center"><b style="font-size:18px;color:${x[2]}">${x[0]}</b><div class="small mute">${x[1]}</div></div>`).join('')}</div>
-  <div class="card"><b style="color:var(--pro)">${ic('weight')} ${s.w ? `Heute: ${fmt(s.w)} kg${perHand(e) ? ' pro Hand' : ''}` : 'Gewicht'}</b><div class="small mute">${esc(s.text)}</div></div>
+  <div class="card"><b style="color:var(--pro)">${ic('weight')} ${s.w ? `Heute: ${fmt(s.w)} kg${perHand(e) ? ' pro Hand' : ''}` : 'Gewicht'}</b><div class="small mute">${esc(s.text)}</div>${plates(id, s.w) ? `<div class="small" style="margin-top:6px;font-weight:800">${ic('disc', 'var(--pro)')} ${plates(id, s.w)}</div>` : ''}</div>
+  ${exSettings(id)}
   <div class="card"><h3 style="color:var(--ink);margin-bottom:6px">So geht's</h3>${(e.steps || []).map((x, i) => `<div class="step"><b>${i + 1}</b><span>${esc(x)}</span></div>`).join('')}<div class="small mute">${esc(e.tip)}</div></div>
   <div class="card"><h3 style="color:var(--ora);margin-bottom:6px">Typische Fehler</h3>${(e.mis || []).map(m => `<div class="row" style="margin:6px 0">${ic('circle-x', 'var(--pro)')}<span>${esc(m)}</span></div>`).join('')}</div>
   <a class="btn ghost" style="--c:var(--pro);margin-bottom:10px;text-decoration:none" href="https://www.youtube.com/results?search_query=${encodeURIComponent(e.n + ' richtige Ausführung')}" target="_blank" rel="noopener">${ic('youtube')}Videos auf YouTube</a>
   <button class="btn" data-close style="--c:var(--ind)">Fertig</button>`);
+  exSettingsWire(id);
 }
+/* Pro Übung: was man schon schafft, eigener Gewichtsschritt und Notiz zum Gerät */
+function exSettings(id) {
+  const e = DATA.ex[id], k = D.train.known?.[id] || {}, u = IMP() ? 'lb' : 'kg';
+  return `<div class="card"><h3 style="color:var(--ink);margin-bottom:8px">${ic('sliders-horizontal')} Deine Werte</h3>
+    ${e.bw ? '' : `<div class="small mute" style="font-weight:900;margin-bottom:6px">Das schaffe ich schon (sauber)</div>
+    <div class="row" style="gap:8px;margin-bottom:10px"><input class="inp" id="exKw" inputmode="decimal" placeholder="${u}${perHand(e) ? '/Hand' : ''}" value="${k.w ? fmt(toU(k.w, 'kg'), 1) : ''}" style="flex:1"><b>×</b><input class="inp" id="exKr" inputmode="numeric" placeholder="${'Wdh.'}" value="${k.r || ''}" style="flex:1"></div>
+    <div class="small mute" style="font-weight:900;margin-bottom:6px">${fmtN('Gewichtsschritt an diesem Gerät ({n})', u)}</div>
+    <input class="inp" id="exStep" inputmode="decimal" placeholder="${fmt(toU(wStep(e), 'kg'), 2)}" value="${D.train.step?.[id] ? fmt(toU(D.train.step[id], 'kg'), 2) : ''}" style="margin-bottom:10px">`}
+    <div class="small mute" style="font-weight:900;margin-bottom:6px">Notiz (z. B. Sitz Stufe 4)</div>
+    <input class="inp" id="exNote" maxlength="80" value="${esc(D.train.note?.[id] || '')}">
+    <p class="small mute" style="margin:8px 0 0">Wird automatisch gespeichert. Die App rechnet daraus dein Arbeitsgewicht und geht nur nach oben.</p></div>`;
+}
+function exSettingsWire(id) {
+  const T = D.train; T.known ||= {}; T.step ||= {}; T.note ||= {};
+  const val = s => { const el = $(s); return el ? num(el.value) : null; };
+  const upd = () => {
+    const w = val('#exKw'), r = val('#exKr'), st = val('#exStep'), n = ($('#exNote')?.value || '').trim();
+    if (w > 0 && r > 0) T.known[id] = {w: fromU(w, 'kg'), r: Math.min(Math.round(r), 30), d: Date.now()}; else if ($('#exKw') && !$('#exKw').value && !$('#exKr').value) delete T.known[id];
+    if (st > 0) T.step[id] = fromU(st, 'kg'); else delete T.step[id];
+    if (n) T.note[id] = n; else delete T.note[id];
+    save(); render();
+  };
+  ['#exKw', '#exKr', '#exStep', '#exNote'].forEach(s => { const el = $(s); if (el) el.addEventListener('change', upd); });
+}
+/* Alle Übungen des Plans auf einmal: Gewicht × Wiederholungen, die man schon sauber schafft */
+function knownSheet() {
+  const ids = [...new Set((D.train.mode === 1 && D.train.pick.length ? [customPlan()] : plan()).flatMap(d => d.ex.map(e => e.id)))].filter(id => !DATA.ex[id].bw);
+  const u = IMP() ? 'lb' : 'kg', K = D.train.known || {};
+  sheet(`<h2 class="sh">Was schaffst du schon?</h2>
+    <p class="mute" style="margin-top:-6px">Trag pro Übung ein Gewicht ein, das du sauber schaffst, und wie oft. Die App rechnet daraus dein Arbeitsgewicht für den Plan. Leer lassen, wenn du es nicht weißt.</p>
+    <div class="list">${ids.map(id => { const e = DATA.ex[id], k = K[id] || {}; return `<div style="align-items:center">${figCanvas(id, 44)}<div style="flex:1;min-width:0"><b style="font-size:14px">${esc(e.n)}</b><div class="row" style="gap:6px;margin-top:6px"><input class="inp" data-kw="${id}" inputmode="decimal" placeholder="${u}${perHand(e) ? '/Hand' : ''}" value="${k.w ? fmt(toU(k.w, 'kg'), 1) : ''}" style="flex:1;padding:8px"><b>×</b><input class="inp" data-kr="${id}" inputmode="numeric" placeholder="${'Wdh.'}" value="${k.r || ''}" style="flex:1;padding:8px"></div></div></div>`; }).join('')}</div>
+    <p class="small mute">Beispiel: 60 kg × 8 bedeutet, du schaffst 60 kg achtmal sauber. Beim Training passt die App das Gewicht nach oben an, wenn es zu leicht ist.</p>
+    <button class="btn" style="--c:var(--pro)" id="knSave">${ic('check')}Speichern</button>
+    <button class="btn ghost" style="margin-top:10px" data-close>Abbrechen</button>`);
+  $('#knSave').onclick = () => {
+    D.train.known ||= {}; let n = 0;
+    for (const id of ids) {
+      const w = num($(`[data-kw="${id}"]`).value), r = num($(`[data-kr="${id}"]`).value), old = D.train.known[id];
+      if (w > 0 && r > 0) { const nw = fromU(w, 'kg'), nr = Math.min(Math.round(r), 30); if (!old || old.w !== nw || old.r !== nr) D.train.known[id] = {w: nw, r: nr, d: Date.now()}; n++; }
+      else delete D.train.known[id];
+    }
+    closeSheet(); commit(); toast(n === 1 ? '1 Übung gespeichert' : fmtN('{n} Übungen gespeichert', n));
+  };
+}
+/* Mein Studio: abhaken, welche Geräte es gibt. Fehlende kommen nicht mehr in den Plan. */
+function gymSheet() {
+  const lvl = id => !(D.train.equip === 1 && FREE.includes(id)) && !(D.train.equip !== 2 && BAR.includes(id));
+  const ids = Object.keys(DATA.ex).filter(id => MM[id] && lvl(id)), no = new Set(D.train.noEq || []);
+  sheet(`<h2 class="sh">Mein Studio</h2>
+    <p class="mute" style="margin-top:-6px">Haken weg bei allem, was es in deinem Studio nicht gibt. Der Plan nimmt dann nur Geräte, die du wirklich hast.</p>
+    <div class="list">${ids.map(id => `<div><label style="display:flex;align-items:center;gap:12px;flex:1;cursor:pointer">${figCanvas(id, 40)}<div style="flex:1;min-width:0"><b style="font-size:14px">${esc(DATA.ex[id].n)}</b><div class="small mute">${esc(DATA.ex[id].eq)}</div></div><input type="checkbox" data-gym="${id}" ${no.has(id) ? '' : 'checked'} style="width:24px;height:24px;flex:none;accent-color:var(--teal)"></label></div>`).join('')}</div>
+    <button class="btn" style="--c:var(--teal);margin-top:12px" id="gymSave">${ic('check')}Speichern</button>
+    <button class="btn ghost" style="margin-top:10px" data-close>Abbrechen</button>`);
+  $('#gymSave').onclick = () => {
+    const keep = (D.train.noEq || []).filter(id => !ids.includes(id));
+    D.train.noEq = keep.concat(ids.filter(id => !$(`[data-gym="${id}"]`).checked));
+    D.train.dayIndex = D.train.dayIndex % plan().length;
+    closeSheet(); commit(); toast('Studio gespeichert');
+  };
+}
+const noEqAdd = id => { D.train.noEq = [...new Set([...(D.train.noEq || []), id])]; };
 /* Gerät besetzt: Alternative, später machen oder heute überspringen */
 function busySheet(ei) {
   const s = D.session, cur = s.ex[ei], alts = alternatives(cur.id).filter(a => !s.ex.some(x => x.id === a)), last = ei === s.ex.length - 1;
@@ -687,7 +750,9 @@ function busySheet(ei) {
     ${alts.length ? `<div class="small mute" style="font-weight:900;margin:4px 0 6px">Alternative, gleiche Muskeln</div><div class="list">${alts.slice(0, 4).map(a => `<div role="button" tabindex="0" data-alt="${a}" style="cursor:pointer">${figCanvas(a, 52)}<div style="flex:1"><b>${esc(DATA.ex[a].n)}</b><div class="small mute">${esc(DATA.ex[a].eq)}</div></div>${ic('chevron-right')}</div>`).join('')}</div>` : ''}
     ${last ? '' : `<button class="btn ghost" style="--c:var(--ind);margin-top:10px" id="bzLater">${ic('clock')}Später machen, ans Ende schieben</button>`}
     <button class="btn ghost" style="--c:var(--ora);margin-top:10px" id="bzSkip">${ic('skip-forward')}Heute überspringen</button>
+    ${alts.length ? `<button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="bzNoEq">${ic('ban')}Gibt es in meinem Studio nicht</button>` : ''}
     <button class="btn ghost" style="margin-top:10px" data-close>Abbrechen</button>`);
+  const ne = $('#bzNoEq'); if (ne) ne.onclick = () => { noEqAdd(cur.id); s.ex[ei] = makeSessionEx(alts[0], cur.sets.length); closeSheet(); commit(); toast(fmtN('Kommt nicht mehr in den Plan. Heute: {n}', DATA.ex[alts[0]].n)); };
 
   $('#sbg').addEventListener('click', e => { const el = e.target.closest('[data-alt]'); if (!el) return; s.ex[ei] = makeSessionEx(el.dataset.alt, cur.sets.length); closeSheet(); commit(); toast('Übung getauscht'); });
   const later = $('#bzLater'); if (later) later.onclick = () => { s.ex.push(s.ex.splice(ei, 1)[0]); closeSheet(); commit(); toast('Ans Ende geschoben'); };

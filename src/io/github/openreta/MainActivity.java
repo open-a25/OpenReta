@@ -691,9 +691,11 @@ public class MainActivity extends Activity {
                         }
                         con.setRequestProperty("User-Agent", "OpenReta/1.5 (Android; privat)");
                         if (body != null && !body.isEmpty()) {
+                            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                             con.setDoOutput(true);
+                            con.setFixedLengthStreamingMode(bytes.length);
                             OutputStream out = con.getOutputStream();
-                            out.write(body.getBytes(StandardCharsets.UTF_8));
+                            out.write(bytes);
                             out.close();
                         }
                         status = con.getResponseCode();

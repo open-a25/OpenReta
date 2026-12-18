@@ -8,10 +8,16 @@ const MM = {
   bicepsmachine: {bizeps: 1}, cablecurl: {bizeps: 1}, pushdown: {trizeps: 1}, dipmachine: {trizeps: 1, brust: .5}, abmachine: {bauch: 1}, backext: {ruecken: .5, po: .5},
   smithsquat: {quad: 1, po: .5}, hack: {quad: 1, po: .5}, lunges: {quad: 1, po: .5}, rdl: {ham: 1, po: .5, ruecken: .5},
   dbbench: {brust: 1, trizeps: .5, schulter: .5}, cablefly: {brust: 1}, dbpress: {schulter: 1, trizeps: .5}, cablelateral: {schulter: 1},
-  dbrow: {ruecken: 1, bizeps: .5}, dbcurl: {bizeps: 1}, overheadtri: {trizeps: 1}, cablecrunch: {bauch: 1}, hyperext: {ruecken: .5, po: .5}, legraise: {bauch: 1}
+  dbrow: {ruecken: 1, bizeps: .5}, dbcurl: {bizeps: 1}, overheadtri: {trizeps: 1}, cablecrunch: {bauch: 1}, hyperext: {ruecken: .5, po: .5}, legraise: {bauch: 1},
+  bbsquat: {quad: 1, po: 1}, bbbench: {brust: 1, trizeps: .5, schulter: .5}, deadlift: {po: 1, ham: .5, ruecken: .5, quad: .5}, bbrow: {ruecken: 1, bizeps: .5, schulter: .5},
+  ohp: {schulter: 1, trizeps: .5}, pullup: {ruecken: 1, bizeps: .5}, dips: {trizeps: 1, brust: .5, schulter: .5}, bbcurl: {bizeps: 1}
 };
 /* Freie Gewichte, Bank und Multipresse: fallen bei „Nur Geräte“ weg */
-const FREE = ['smithsquat', 'lunges', 'rdl', 'dbbench', 'dbpress', 'dbrow', 'dbcurl', 'hyperext', 'legraise'];
+const FREE = ['smithsquat', 'lunges', 'rdl', 'dbbench', 'dbpress', 'dbrow', 'dbcurl', 'hyperext', 'legraise', 'pullup', 'dips'];
+/* Langhantel-Klassiker: nur bei Ausrüstung „Alles inkl. Langhantel“ */
+const BAR = ['bbsquat', 'bbbench', 'deadlift', 'bbrow', 'ohp', 'bbcurl'];
+/* Darf die Übung in den Plan? Ausrüstung und Geräte, die das eigene Studio nicht hat */
+const avail = id => !!DATA.ex[id] && !(D.train.equip === 1 && FREE.includes(id)) && !(D.train.equip !== 2 && BAR.includes(id)) && !(D.train.noEq || []).includes(id);
 const TEMPLATES = {
   'Ganzkörper A': ['legpress', 'chestpress', 'latpull', 'legcurl', 'shoulderpress', 'pushdown', 'bicepsmachine', 'calf', 'abmachine', 'lateral', 'glute', 'revfly', 'smithsquat', 'dbbench', 'rdl', 'dbcurl'],
   'Ganzkörper B': ['seatedrow', 'inclinepress', 'legpress', 'legext', 'lyingcurl', 'lateral', 'revfly', 'cablecurl', 'dipmachine', 'glute', 'abmachine', 'calf', 'dbrow', 'dbpress', 'lunges', 'cablefly'],
@@ -24,8 +30,16 @@ const TEMPLATES = {
   'Pull': ['latpull', 'seatedrow', 'closelat', 'cablerow', 'revfly', 'bicepsmachine', 'cablecurl', 'backext', 'dbrow', 'dbcurl', 'hyperext'],
   'Beine': ['legpress', 'legcurl', 'legext', 'lyingcurl', 'glute', 'calf', 'abmachine', 'smithsquat', 'rdl', 'lunges', 'hack']
 };
+/* Langhantel und Körpergewicht in die Vorlagen mischen. Nur Objekt-Schlüssel, damit die Übersetzung sie nicht verändert. */
+const BAR_ADD = {'Ganzkörper A': ['bbsquat', 'bbbench', 'bbrow'], 'Ganzkörper B': ['deadlift', 'ohp', 'pullup'], 'Ganzkörper C': ['bbsquat', 'bbbench', 'pullup', 'dips'], 'Oberkörper A': ['bbbench', 'bbrow', 'ohp', 'pullup', 'bbcurl'], 'Unterkörper A': ['bbsquat', 'deadlift'], 'Oberkörper B': ['pullup', 'dips', 'ohp', 'bbrow'], 'Unterkörper B': ['deadlift', 'bbsquat'], Push: ['bbbench', 'ohp', 'dips'], Pull: ['pullup', 'bbrow', 'bbcurl'], Beine: ['bbsquat', 'deadlift']};
+for (const t in BAR_ADD) TEMPLATES[t].push(...BAR_ADD[t]);
+Object.assign(TEMPLATES, {'Push 2': TEMPLATES.Push, 'Pull 2': TEMPLATES.Pull, 'Beine 2': TEMPLATES.Beine});
+const TK = Object.keys(TEMPLATES);
 const FOCUS = {'Ganzkörper A': 'Beine, Brust, Rücken', 'Ganzkörper B': 'Rücken, Brust, Beine', 'Ganzkörper C': 'Rücken, Beine, Brust', 'Oberkörper A': 'Brust, Rücken, Schultern', 'Unterkörper A': 'Beine, Po, Bauch', 'Oberkörper B': 'Brust, Rücken, Arme', 'Unterkörper B': 'Beine, Po, Rücken', 'Push': 'Brust, Schultern, Trizeps', 'Pull': 'Rücken, Bizeps', 'Beine': 'Beine, Po, Waden'};
-const SPLIT = {2: ['Ganzkörper A', 'Ganzkörper B'], 3: ['Ganzkörper A', 'Ganzkörper B', 'Ganzkörper C'], 4: ['Oberkörper A', 'Unterkörper A', 'Oberkörper B', 'Unterkörper B'], 5: ['Push', 'Pull', 'Beine', 'Oberkörper A', 'Unterkörper A']};
+Object.assign(FOCUS, {'Push 2': FOCUS.Push, 'Pull 2': FOCUS.Pull, 'Beine 2': FOCUS.Beine});
+/* Angezeigte Namen der Trainingstage (werden übersetzt), Schlüssel bleiben deutsch */
+const TTL = {'Ganzkörper A': 'Ganzkörper A', 'Ganzkörper B': 'Ganzkörper B', 'Ganzkörper C': 'Ganzkörper C', 'Oberkörper A': 'Oberkörper A', 'Unterkörper A': 'Unterkörper A', 'Oberkörper B': 'Oberkörper B', 'Unterkörper B': 'Unterkörper B', Push: 'Push', Pull: 'Pull', Beine: 'Beine', 'Push 2': 'Push 2', 'Pull 2': 'Pull 2', 'Beine 2': 'Beine 2'};
+const SPLIT = {2: [0, 1], 3: [0, 1, 2], 4: [3, 4, 5, 6], 5: [7, 8, 9, 3, 4], 6: [7, 8, 9, 10, 11, 12]};
 const WARMUP = 7;
 /* Minuten pro Satz inklusive Pause: große Übungen 2 min Pause, kleine 75 s */
 const setTime = id => DATA.ex[id].co ? 3 : 2.25;
@@ -33,21 +47,21 @@ const setTime = id => DATA.ex[id].co ? 3 : 2.25;
    Lücke im Wochenvolumen am zeitsparendsten füllt, bis die Zeit pro Training aufgebraucht ist. */
 let planCache = {};
 function plan() {
-  const key = `${D.train.dur}-${D.train.days}-${D.train.level}-${D.train.equip}-${JSON.stringify(D.train.swaps || {})}`;
+  const key = `${D.train.dur}-${D.train.days}-${D.train.level}-${D.train.equip}-${JSON.stringify(D.train.swaps || {})}-${(D.train.noEq || []).join()}`;
   if (planCache[key]) return planCache[key];
-  const titles = SPLIT[Math.min(Math.max(D.train.days, 2), 5)], budget = D.train.dur - WARMUP, adv = D.train.level === 1;
+  const titles = SPLIT[Math.min(Math.max(D.train.days, 2), 6)].map(i => TK[i]), budget = D.train.dur - WARMUP, adv = D.train.level === 1;
   const base = D.train.dur <= 30 ? 2 : 3;
   const need = Object.fromEntries(MUSCLES.map(m => [m[0], target(m[0])[0] + 1]));
-  const days = titles.map(t => ({t, f: FOCUS[t], ex: [], used: 0, open: true}));
+  const days = titles.map(k => ({k, t: TTL[k], f: FOCUS[k], ex: [], used: 0, open: true}));
   let progress = true;
   while (progress) {
     progress = false;
     for (const day of days) {
       if (!day.open) continue;
       let best = null, bestScore = 0;
-      for (const id of TEMPLATES[day.t]) {
+      for (const id of TEMPLATES[day.k]) {
         if (day.ex.some(e => e.id === id)) continue;
-        if (D.train.equip === 1 && FREE.includes(id)) continue;
+        if (!avail(id)) continue;
         if (day.ex.some(e => JSON.stringify(Object.keys(MM[e.id]).sort()) === JSON.stringify(Object.keys(MM[id]).sort()) && DATA.ex[e.id].co === DATA.ex[id].co)) continue;
         const sets = DATA.ex[id].co && adv && D.train.dur >= 90 ? 4 : base;
         const cost = sets * setTime(id);
@@ -55,7 +69,7 @@ function plan() {
         const gain = Object.entries(MM[id] || {}).reduce((g, [m, f]) => g + Math.min(Math.max(need[m], 0), sets * f), 0);
         const hit = new Set(day.ex.flatMap(e => Object.entries(MM[e.id]).filter(([, f]) => f >= 1).map(([m]) => m)));
         const fresh = Object.entries(MM[id] || {}).some(([m, f]) => f >= 1 && !hit.has(m) && !SMALL.includes(m));
-        const score = gain / cost + (DATA.ex[id].co ? .05 : 0) + (fresh ? .3 : 0);
+        const score = gain / cost + (DATA.ex[id].co ? .05 : 0) + (fresh ? .3 : 0) + (D.train.equip === 2 && BAR.includes(id) ? .12 : 0);
         if (score > bestScore) { best = {id, sets, cost}; bestScore = score; }
       }
       if (!best) { day.open = false; continue; }
@@ -68,7 +82,7 @@ function plan() {
     day.ex.sort((x, y) => (DATA.ex[y.id].co - DATA.ex[x.id].co));
     day.min = Math.round(day.used + WARMUP);
   }
-  for (const day of days) day.ex = day.ex.map(e => { const r = D.train.swaps?.[e.id]; return r && MM[r] && !day.ex.some(x => x.id === r) && !(D.train.equip === 1 && FREE.includes(r)) ? {...e, id: r} : e; });
+  for (const day of days) day.ex = day.ex.map(e => { const r = D.train.swaps?.[e.id]; return r && MM[r] && !day.ex.some(x => x.id === r) && avail(r) ? {...e, id: r} : e; });
   return (planCache[key] = days);
 }
 function weeklyVolume() {
@@ -88,11 +102,11 @@ const mName = k => MUSCLES.find(m => m[0] === k)[1];
 let customCache = {};
 function customPlan() {
   const pick = MUSCLES.map(m => m[0]).filter(k => D.train.pick.includes(k));
-  const key = `${pick}-${D.train.cdur}-${D.train.level}-${D.train.equip}`;
+  const key = `${pick}-${D.train.cdur}-${D.train.level}-${D.train.equip}-${(D.train.noEq || []).join()}`;
   if (customCache[key]) return customCache[key];
   const budget = D.train.cdur - WARMUP, adv = D.train.level === 1, base = D.train.cdur <= 30 ? 2 : 3;
   const need = Object.fromEntries(pick.map(m => [m, sessTarget(m)[1]]));
-  const cands = Object.keys(MM).filter(id => DATA.ex[id] && !(D.train.equip === 1 && FREE.includes(id)) && Object.entries(MM[id]).some(([m, f]) => f >= 1 && pick.includes(m)));
+  const cands = Object.keys(MM).filter(id => avail(id) && Object.entries(MM[id]).some(([m, f]) => f >= 1 && pick.includes(m)));
   const ex = []; let used = 0;
   const pattern = id => JSON.stringify(Object.keys(MM[id]).sort()) + DATA.ex[id].co;
   while (true) {
@@ -108,7 +122,7 @@ function customPlan() {
       /* Zuerst bekommt jeder gewählte Muskel eine eigene Übung, dann wird nach Bedarf aufgefüllt */
       const fresh = Object.entries(MM[id]).filter(([m, f]) => f >= 1 && m in need && !hit.has(m)).length;
       const same = ex.filter(e => pattern(e.id) === pattern(id)).length;
-      const score = (gain / cost + (DATA.ex[id].co ? .05 : 0) + fresh * (DATA.ex[id].co ? 1.9 : 1.5)) * (same ? .6 : 1);
+      const score = (gain / cost + (DATA.ex[id].co ? .05 : 0) + (D.train.equip === 2 && BAR.includes(id) ? .12 : 0) + fresh * (DATA.ex[id].co ? 1.9 : 1.5)) * (same ? .6 : 1);
       if (score > bestScore) { best = {id, sets, cost}; bestScore = score; }
     }
     if (!best) break;
@@ -354,7 +368,8 @@ function customView(opt, lean) {
     <div class="mgrid">${MUSCLES.map(([k, n]) => { const on = D.train.pick.includes(k); return `<button class="mtile" aria-pressed="${on}" data-pick="${k}">${muscleFig([k], 48)}<span style="flex:1">${n}</span>${on ? ic('circle-check') : ''}</button>`; }).join('')}</div>
     <div style="margin-top:14px">${opt('cdur', [[30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min']], 'Zeit')}
     ${opt('level', [[0, 'Einsteiger'], [1, 'Fortgeschritten']], 'Erfahrung')}
-    ${opt('equip', [[0, 'Geräte und freie Gewichte'], [1, 'Nur Geräte']], 'Ausrüstung')}</div>
+    ${opt('equip', [[1, 'Nur Geräte'], [0, 'Mit Hanteln'], [2, 'Mit Langhantel']], 'Ausrüstung')}</div>
+    ${trainTools()}
     <p class="small mute" style="margin:0">${lean}</p>
   </section>`;
   if (!c) return pickCard + `<section class="card" style="text-align:center"><p class="mute" style="margin:6px 0">Tippe mindestens eine Muskelgruppe an, dann stelle ich dir das Training zusammen.</p></section>`;

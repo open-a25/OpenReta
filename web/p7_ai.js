@@ -54,7 +54,11 @@ const OPENAI_DEFAULT = 'gpt-6-luna';
 const AI_PROVS = ['gemini', 'openai', 'anthropic'];
 const AI_KEYS = {gemini: 'geminiKey', openai: 'openaiKey', anthropic: 'apiKey'};
 const AI_MODELS = {gemini: 'geminiModel', openai: 'openaiModel', anthropic: 'model'};
-const AI_DEFAULT = {gemini: GEMINI_FREE[0], openai: OPENAI_DEFAULT, anthropic: 'claude-sonnet-5-5'};
+/* Für Essens- und Sportschätzungen reicht ein schnelles Modell. Das spart viele Sekunden pro Foto. */
+const AI_DEFAULT = {gemini: GEMINI_FREE[0], openai: OPENAI_DEFAULT, anthropic: 'claude-haiku-5-5'};
+/* Schnellmodus: lange Denkphasen der Modelle abschalten. Lehnt ein Modell die Einstellung ab, wird ohne sie wiederholt und das gemerkt. */
+const AI_FAST = {off: {}};
+const fastErr = (st, t) => st === 400 && /thinking|reasoning|effort|budget|level|unknown name|invalid/i.test(String(t || ''));
 const AI = {
   prov: () => AI_PROVS.includes(D.settings.aiProvider) ? D.settings.aiProvider : 'anthropic',
   key: (p = AI.prov()) => D.settings[AI_KEYS[p]] || '',
@@ -92,8 +96,11 @@ async function aiText(prompt, image, maxTokens = 1200, o = {}) {
     parts.push({text: prompt});
     const cfg = {maxOutputTokens: Math.max(maxTokens * 3, 2048)};
     if (o.json) cfg.responseMimeType = 'application/json';
-    const res = await xfetch(`${GEMINI_URL}models/${encodeURIComponent(model)}:generateContent`, {method: 'POST', headers: {'content-type': 'application/json', 'x-goog-api-key': key}, body: JSON.stringify({contents: [{role: 'user', parts}], generationConfig: cfg})});
-    const data = await res.json().catch(() => ({}));
+    const send = c => xfetch(`${GEMINI_URL}models/${encodeURIComponent(model)}:generateContent`, {method: 'POST', headers: {'content-type': 'application/json', 'x-goog-api-key': key}, body: JSON.stringify({contents: [{role: 'user', parts}], generationConfig: c})});
+    const fast = !AI_FAST.off['g:' + model] && /flash/.test(model);
+    let res = await send(fast ? {...cfg, thinkingConfig: /2\.5/.test(model) ? {thinkingBudget: 0} : {thinkingLevel: 'low'}} : cfg);
+    let data = await res.json().catch(() => ({}));
+    if (fast && fastErr(res.status, data?.error?.message)) { AI_FAST.off['g:' + model] = 1; res = await send(cfg); data = await res.json().catch(() => ({})); }
     if (!res.ok) throw aiError(res.status, data?.error?.message, 'gemini');
     const c = data.candidates?.[0], out = (c?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
     if (!out && (data.promptFeedback?.blockReason || /SAFETY|PROHIBITED/.test(c?.finishReason || ''))) throw new Error('Gemini hat die Anfrage abgelehnt. Versuch es anders formuliert.');
@@ -102,8 +109,12 @@ async function aiText(prompt, image, maxTokens = 1200, o = {}) {
   if (prov === 'openai') {
     const content = [{type: 'input_text', text: prompt}];
     if (image) content.unshift({type: 'input_image', image_url: image});
-    const res = await xfetch('https://api.openai.com/v1/responses', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify({model: o.model || AI.model('openai'), max_output_tokens: Math.max(maxTokens * 3, 2048), input: [{role: 'user', content}]})});
-    const data = await res.json().catch(() => ({}));
+    const m = o.model || AI.model('openai'), body = {model: m, max_output_tokens: Math.max(maxTokens * 3, 2048), input: [{role: 'user', content}]};
+    const send = b => xfetch('https://api.openai.com/v1/responses', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify(b)});
+    const fast = !AI_FAST.off['o:' + m];
+    let res = await send(fast ? {...body, reasoning: {effort: 'low'}} : body);
+    let data = await res.json().catch(() => ({}));
+    if (fast && fastErr(res.status, data?.error?.message)) { AI_FAST.off['o:' + m] = 1; res = await send(body); data = await res.json().catch(() => ({})); }
     if (!res.ok) throw aiError(res.status, data?.error?.message || data?.error?.code, 'openai');
     if (data.output_text) return data.output_text;
     return (data.output || []).filter(x => x.type === 'message').flatMap(x => x.content || []).filter(c => c.type === 'output_text' && c.text).map(c => c.text).join('');
@@ -111,7 +122,7 @@ async function aiText(prompt, image, maxTokens = 1200, o = {}) {
   const content = [];
   if (image) content.push({type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: image.split(',')[1]}});
   content.push({type: 'text', text: prompt});
-  const res = await xfetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: {'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'}, body: JSON.stringify({model: o.model || D.settings.model || 'claude-sonnet-5-5', max_tokens: maxTokens, messages: [{role: 'user', content}]})});
+  const res = await xfetch('https://api.anthropic.com/v1/messages', {method: 'POST', headers: {'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'}, body: JSON.stringify({model: o.model || D.settings.model || AI_DEFAULT.anthropic, max_tokens: maxTokens, messages: [{role: 'user', content}]})});
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw aiError(res.status, data?.error?.message, 'anthropic');
   return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');

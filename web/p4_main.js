@@ -129,7 +129,7 @@ document.addEventListener('click', e => {
   if (d.ck) {
     const [ei, si] = d.ck.split('-').map(Number), st = D.session.ex[ei].sets[si];
     st.done = !st.done;
-    if (st.done) { Native.vibrate(30); setRest(Date.now() + plannedFor(D.session.ex[ei].id).rest * 1000); }
+    if (st.done) { Native.vibrate(30); setRest(Date.now() + plannedFor(D.session.ex[ei].id).rest * 1000); bumpUp(ei, si); }
     commit(); return;
   }
   if (d.add) {
@@ -167,6 +167,8 @@ document.addEventListener('click', e => {
     case 'guideInj': return stepSheet(0);
     case 'actPaste': return pasteSheet('sport');
     case 'startW': return startSession(D.train.dayIndex);
+    case 'knownBtn': case 'knownBtn2': return knownSheet();
+    case 'gymBtn': return gymSheet();
     case 'startC': return startSession(0, customPlan());
     case 'addPhoto': return photoCaptureSheet('Vorne');
     case 'cmpPhoto': return compareSheet();

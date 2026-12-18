@@ -285,11 +285,12 @@ function deloadState() {
 }
 
 const deloadSets = n => Math.max(n - 1, 2);
-const deloadW = (id, w) => { const e = DATA.ex[id], step = wStep(e); return Math.max(Math.round(w * .9 / step) * step, step); };
+/* Gewicht bleibt auch in der leichteren Woche, nur weniger Sätze und mehr Reserve */
+const deloadW = (id, w) => w;
 function deloadBanner() {
   const st = deloadState(); if (!st.on) return '';
   return `<section class="card" style="border-color:color-mix(in srgb,var(--teal) 50%,var(--line))">${head('Leichtere Woche', 'battery-charging', 'var(--teal)')}
-    <p style="margin:0 0 10px">${st.manual ? 'Du hast eine leichtere Woche eingelegt.' : `Nach ${st.weeks} Wochen Training ist eine Erholungswoche dran.`} Diese Woche: 1 Satz weniger pro Übung, etwa 10 % weniger Gewicht und 3 bis 4 Wdh. Reserve. Danach geht es mit frischer Kraft weiter.</p>
+    <p style="margin:0 0 10px">${st.manual ? 'Du hast eine leichtere Woche eingelegt.' : `Nach ${st.weeks} Wochen Training ist eine Erholungswoche dran.`} Diese Woche: 1 Satz weniger pro Übung, gleiches Gewicht, aber 3 bis 4 Wdh. Reserve. Danach geht es mit frischer Kraft weiter.</p>
     <button class="chip preset" style="--c:var(--mute)" id="deloadSkip">Diese Woche normal trainieren</button></section>`;
 }
 function fineCard() {

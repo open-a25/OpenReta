@@ -2,13 +2,25 @@
 /* ---------- Blätter ---------- */
 function sheet(html, opts = {}) {
   stopCamera();
-  $('#overlay').innerHTML = `<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
+  const was = !!$('#sbg');
+  $('#overlay').innerHTML = `<div class="sheet-bg${was ? ' still' : ''}" id="sbg"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
   U.sheetLocked = !!opts.lock;
   icons();
   $('#sbg').addEventListener('click', e => { if ((e.target.id === 'sbg' && !U.sheetLocked) || e.target.closest('[data-close]')) closeSheet(); });
 }
 const sheetOpen = () => !!$('#sbg');
-function closeSheet() { stopCamera(); $('#overlay').innerHTML = ''; U.sheetLocked = false; }
+function closeSheet() {
+  stopCamera();
+  const ov = $('#overlay'), bg = ov.firstElementChild;
+  /* Die alte Ansicht gleitet als Kopie nach unten weg, der Zustand ist aber sofort wieder frei */
+  if (bg && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const ghost = document.createElement('div'); ghost.className = 'sheet-ghost'; ghost.setAttribute('aria-hidden', 'true');
+    ghost.appendChild(bg); document.body.appendChild(ghost);
+    bg.removeAttribute('id'); bg.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+    setTimeout(() => ghost.remove(), 230);
+  }
+  ov.innerHTML = ''; U.sheetLocked = false;
+}
 function confirmSheet(text, okLabel, cb, col = 'var(--pro)') {
   sheet(`<h2 class="sh">${esc(text)}</h2><button class="btn" style="--c:${col}" id="cfOk">${okLabel}</button><button class="btn ghost" style="margin-top:10px" data-close>Abbrechen</button>`);
   $('#cfOk').onclick = () => { closeSheet(); cb(); };

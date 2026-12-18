@@ -6,10 +6,27 @@ function render() {
   $('#tabbar').innerHTML = TABS.map(t => `<button data-tab="${t[0]}" aria-current="${U.tab === t[0] && !D.session}">${ic(t[2])}${t[1]}</button>`).join('');
   $('#tabbar').style.display = D.session ? 'none' : '';
   const scr = $('#screen'), top = scr.scrollTop;
-  let html;
-  try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : personBar() + (U.tab === 'home' ? updBanner() + bkNudge() : '')) + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
-  catch (e) { console.error(e); html = `<section class="card"><b>Hier ist etwas schiefgelaufen.</b><p class="small mute">${esc(e.message)}</p></section>`; }
-  scr.innerHTML = html;
+  const build = () => {
+    let html;
+    try { html = WEB && (Cloud.state === 'loading' || Cloud.state === 'slow') ? cloudBanner() : cloudBanner() + (D.session ? '' : personBar() + (U.tab === 'home' ? updBanner() + bkNudge() : '')) + (D.session ? sessionView() : {home, inj, train, body, food}[U.tab]()); }
+    catch (e) { console.error(e); html = `<section class="card"><b>Hier ist etwas schiefgelaufen.</b><p class="small mute">${esc(e.message)}</p></section>`; }
+    return html;
+  };
+  /* Karten außerhalb des Bildschirms rechnet der Browser erst, wenn man hinscrollt (content-visibility).
+     Damit beim Neuzeichnen nichts springt, merkt sich die App die echte Höhe jeder Karte pro Bereich. */
+  const key = D.session ? 'session' : U.tab, HS = U.cardH || (U.cardH = {}), TC = U.tabCache || (U.tabCache = {});
+  if (U.lastKey === key && scr.children.length) HS[key] = [...scr.children].map(c => Math.round(c.getBoundingClientRect().height));
+  /* Beim Tabwechsel wird die alte Ansicht beiseitegelegt. Hat sich seither nichts geändert, kommt sie beim Zurückwechseln
+     sofort wieder, ohne alles neu zu bauen. Nach jeder Änderung oder spätestens nach einer Minute wird neu gezeichnet. */
+  if (U.lastKey && U.lastKey !== key && U.lastKey !== 'session' && scr.firstChild) {
+    const f = document.createDocumentFragment(); while (scr.firstChild) f.appendChild(scr.firstChild);
+    TC[U.lastKey] = {f, v: U.dver, t: Date.now(), lang: LANG};
+  }
+  const c = U.reuse && TC[key], ok = c && c.v === U.dver && Date.now() - c.t < 60e3 && c.lang === LANG;
+  U.reuse = false;
+  if (ok) { scr.textContent = ''; scr.appendChild(c.f); delete TC[key]; } else scr.innerHTML = build();
+  const hs = HS[key]; if (hs) [...scr.children].forEach((c, i) => { if (hs[i] > 0) c.style.containIntrinsicSize = `auto ${hs[i]}px`; });
+  U.lastKey = key;
   scr.scrollTop = top;
   restBar();
   icons();
@@ -40,12 +57,22 @@ function tick() {
   }
 }
 
+document.addEventListener('click', e => { if (e.target.closest('[data-histall]')) { U.histAll = true; render(); } });
 document.addEventListener('click', e => {
   if (e.target.closest('#overlay')) return;
   const el = e.target.closest('[data-opt],[data-pick],[data-preset],[data-tab],[data-sub],[data-ex],[data-day],[data-metric],[data-vial],[data-water],[data-ck],[data-badge],[data-add],[data-injedit],[data-wedit],[data-fedit],[data-fday],[data-swap],[data-addset],[data-delset],[data-prog],[data-wk],[data-run],[data-posegal],[data-outedit],[data-skipedit],[data-runper],[data-busy],[data-unskip],[data-vsel],[data-act],[data-aedit],[data-cicard],[data-pmonth],button[id]');
   if (!el) return;
   const d = el.dataset;
-  if (d.tab) { if (D.session) return; U.tab = d.tab; render(); $('#screen').scrollTop = 0; return; }
+  if (d.tab) {
+    if (D.session) return;
+    if (U.tab === d.tab) { $('#screen').scrollTo({top: 0, behavior: 'smooth'}); return; }
+    U.tab = d.tab;
+    /* Erst nur den Tab-Knopf umschalten, damit das Antippen sofort sichtbar ist. Der Inhalt folgt im nächsten Bild mit sanftem Einblenden. */
+    document.querySelectorAll('#tabbar [data-tab]').forEach(b => b.setAttribute('aria-current', String(b.dataset.tab === d.tab)));
+    const go = ++U.tabGo || (U.tabGo = 1); U.reuse = true;
+    requestAnimationFrame(() => setTimeout(() => { if (go !== U.tabGo) return; U.reuse = true; const scr = $('#screen'); scr.scrollTop = 0; render(); scr.scrollTop = 0; scr.classList.remove('tabin'); void scr.offsetWidth; scr.classList.add('tabin'); }, 0));
+    return;
+  }
   if (d.sub) { U.sub = d.sub; render(); return; }
   if (d.ex) { exSheet(d.ex, +(d.sets || 3)); return; }
   if (d.day) { startSession(+d.day); return; }

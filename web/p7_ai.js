@@ -194,19 +194,63 @@ const aiPrompt = () => `Wenn ich dir Essen (Foto oder Text) oder eine sportliche
 RETA:{"essen":[{"n":"Name","g":Gramm,"kcal":Kalorien,"p":Eiweiß in g,"c":Kohlenhydrate in g,"f":Fett in g}],"sport":[{"n":"Aktivität","min":Minuten,"kcal":aktiv verbrannte Kalorien ohne Grundumsatz}]}
 Lass "essen" oder "sport" weg, wenn es nicht vorkommt. Nur Zahlen, keine Einheiten. Ich wiege ${fmt(weightAt(Date.now()), 1)} kg.`;
 
+/* KI fragen in drei Schritten: Frage mit einem Tipp an ChatGPT, Claude oder Gemini schicken, Antwort kopieren, die App liest sie selbst aus */
+const AIAPPS = [['chatgpt', 'ChatGPT', 'https://chatgpt.com/?q=', '#10a37f'], ['claude', 'Claude', 'https://claude.ai/new?q=', '#d97757'], ['gemini', 'Gemini', 'https://gemini.google.com/app', '#4b7bec']];
+const askPrompt = (ctx, what) => aiPrompt() + '\n\n' + (what
+  ? (ctx === 'sport' ? 'Das habe ich gemacht: ' : 'Das habe ich gegessen: ') + what
+  : (ctx === 'sport' ? 'Ich schreibe dir gleich, was ich gemacht habe.' : 'Ich schicke dir gleich ein Foto oder schreibe, was ich gegessen habe.'));
+const looksLikeAnswer = t => !!t && /RETA|kcal|kalorien|calor/i.test(t) && !(U.aiPend && (t === U.aiPend.prompt || t.includes(U.aiPend.prompt.slice(0, 60))));
+/* Kommt man aus der KI-App zurück, schaut die App einmal kurz in die Zwischenablage */
+function aiCatch() {
+  const p = U.aiPend; if (!p || Date.now() - p.t > 30 * 60e3 || !(IS_APP && !IOS && AndroidApp.clipRead)) return;
+  let t = null; try { t = AndroidApp.clipRead(); } catch (e) {}
+  if (!looksLikeAnswer(t) || t === p.seen) return;
+  p.seen = t; U.aiPend = null; Native.vibrate(30); importText(t, p.ctx);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && U.aiPend) [350, 1000, 2200].forEach(ms => setTimeout(aiCatch, ms)); });
+window.addEventListener('focus', () => { if (U.aiPend) setTimeout(aiCatch, 200); });
+
 function pasteSheet(ctx) {
-  sheet(`<h2 class="sh">KI-Antwort einfügen</h2>
-    <p class="mute" style="margin-top:-6px">Frag Claude, ChatGPT oder eine andere KI ${ctx === 'sport' ? 'nach den verbrannten Kalorien' : 'nach den Nährwerten, gern mit Foto'}. Kopier die Antwort und füg sie hier ein. Essen und Sport werden automatisch erkannt.</p>
-    <button class="btn ghost" style="--c:var(--ind)" id="pClip">${ic('clipboard-paste')}Aus der Zwischenablage</button>
-    <textarea id="pText" placeholder="Hier die Antwort der KI einfügen (lange tippen, Einfügen)" style="min-height:120px;margin-top:10px"></textarea>
-    <button class="btn" style="--c:var(--vio)" id="pGo">${ic('wand-sparkles')}Werte übernehmen</button>
-    <button class="btn ghost" style="--c:var(--teal);margin-top:10px" id="pPrompt">${ic('copy')}Anleitung für die KI kopieren</button>
-    <p class="small mute">Die Anleitung schickst du einmal an die KI (z. B. bei ChatGPT unter „Anpassen“ oder in Claude in einem Projekt). Dann hängt sie immer eine RETA-Zeile an, die sicher erkannt wird. Normale Antworten mit kcal, Eiweiß usw. klappen aber auch ohne.</p>`);
-  const fill = t => { if (t && $('#pText')) { $('#pText').value = t; } };
-  $('#pClip').onclick = async () => { const t = await Clip.read(); if (t) { fill(t); importText(t, ctx); } else toast('Zwischenablage leer oder gesperrt. Füg den Text von Hand ein.'); };
-  $('#pGo').onclick = () => { const t = $('#pText').value.trim(); if (!t) { toast('Bitte zuerst die Antwort einfügen.'); return; } importText(t, ctx); };
+  const sport = ctx === 'sport', auto = IS_APP && !IOS && AndroidApp.clipRead;
+  sheet(`<h2 class="sh">${ic('sparkles')} KI fragen</h2>
+    <p class="mute" style="margin-top:-6px">Frag ChatGPT, Claude oder Gemini. Die App liest die Werte danach selbst aus.</p>
+    <div class="aistep"><span class="aino">1</span><div style="flex:1">
+      <b>${sport ? 'Was hast du gemacht?' : 'Was hast du gegessen?'}</b>
+      <textarea id="aiWhat" placeholder="${sport ? 'z. B. 45 min Fußball, danach 20 min Rad' : 'z. B. 2 Eier, 1 Scheibe Vollkornbrot mit Butter, Milchkaffee'}" style="min-height:64px;margin:6px 0 4px"></textarea>
+      <div class="small mute">${sport ? 'Leer lassen geht auch, dann schreibst du es direkt in der KI-App.' : 'Für ein Foto lass es leer und häng das Bild gleich in der KI-App an.'}</div>
+      <div class="aiapps">${AIAPPS.map(a => `<button data-aiapp="${a[0]}" style="--c:${a[3]}">${ic(a[0] === 'gemini' ? 'sparkle' : a[0] === 'claude' ? 'asterisk' : 'message-circle')}<span>${a[1]}</span></button>`).join('')}</div>
+      <div class="small mute">Die Frage samt Format wird mitgeschickt und zur Sicherheit auch kopiert.</div>
+    </div></div>
+    <div class="aistep"><span class="aino">2</span><div style="flex:1">
+      <b>Antwort kopieren und zurückkommen</b>
+      <div class="small mute" style="margin:2px 0 8px">${auto ? 'Die App erkennt die kopierte Antwort dann von selbst.' : 'Dann hier einfügen.'}</div>
+      <button class="btn" style="--c:var(--vio)" id="pClip">${ic('clipboard-paste')}Antwort einfügen</button>
+      <details class="cimore"><summary>${ic('pencil')}Von Hand einfügen</summary>
+        <textarea id="pText" placeholder="Hier die Antwort der KI einfügen (lange tippen, Einfügen)" style="min-height:110px"></textarea>
+        <button class="btn" style="--c:var(--vio);margin-top:8px" id="pGo">${ic('wand-sparkles')}Werte übernehmen</button>
+      </details>
+      ${auto ? `<div class="gbox" style="--c:var(--teal);margin-top:6px">${ic('share-2')}<span>Noch schneller: In der KI-App bei der Antwort auf Teilen tippen und OpenReta auswählen.</span></div>` : ''}
+    </div></div>
+    <details class="cimore" style="margin-top:4px"><summary>${ic('settings-2')}Für Profis: dauerhafte Anleitung</summary>
+      <p class="small mute">Die Anleitung schickst du einmal an die KI (z. B. bei ChatGPT unter „Anpassen“ oder in Claude in einem Projekt). Dann hängt sie immer eine RETA-Zeile an, die sicher erkannt wird. Normale Antworten mit kcal, Eiweiß usw. klappen aber auch ohne.</p>
+      <button class="btn ghost" style="--c:var(--teal)" id="pPrompt">${ic('copy')}Anleitung für die KI kopieren</button>
+    </details>`);
+  document.querySelectorAll('[data-aiapp]').forEach(b => b.onclick = async () => {
+    const a = AIAPPS.find(x => x[0] === b.dataset.aiapp), q = askPrompt(ctx, ($('#aiWhat').value || '').trim());
+    U.aiPend = {ctx, t: Date.now(), prompt: q};
+    await Clip.write(q);
+    Native.url(a[0] === 'gemini' ? a[2] : a[2] + encodeURIComponent(q));
+    toast(a[0] === 'gemini' ? 'Frage kopiert. In Gemini einfügen und abschicken.' : 'Frage ist auch kopiert, falls sie nicht schon drinsteht.');
+  });
+  $('#pClip').onclick = async () => {
+    const t = await Clip.read();
+    if (looksLikeAnswer(t)) { U.aiPend = null; importText(t, ctx); }
+    else if (t && U.aiPend && t.includes(U.aiPend.prompt.slice(0, 60))) toast('In der Zwischenablage ist noch die Frage. Kopier erst die Antwort der KI.');
+    else { toast('Keine Antwort in der Zwischenablage. Füg den Text von Hand ein.'); const d = $('#pText')?.closest('details'); if (d) d.open = true; }
+  };
+  $('#pGo').onclick = () => { const t = $('#pText').value.trim(); if (!t) { toast('Bitte zuerst die Antwort einfügen.'); return; } U.aiPend = null; importText(t, ctx); };
   $('#pPrompt').onclick = async () => toast(await Clip.write(aiPrompt()) ? 'Anleitung kopiert. Füg sie bei der KI ein.' : 'Kopieren ging nicht.');
-  if (IS_APP && !IOS && AndroidApp.clipRead) { try { const t = AndroidApp.clipRead(); if (t && /kcal|kalorien|calories|RETA/i.test(t)) fill(t); } catch (e) {} }
+  if (auto && !U.aiPend) { try { const t = AndroidApp.clipRead(); if (t && /RETA/.test(t)) { const ta = $('#pText'); ta.value = t; ta.closest('details').open = true; } } catch (e) {} }
 }
 function importText(text, ctx) {
   const r = parseAI(text, ctx);

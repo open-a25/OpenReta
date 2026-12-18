@@ -2,6 +2,16 @@ const DATA = __DATA__;
 const DAY = 864e5;
 /* Sprache: wird beim Bauen je Sprachpaket eingesetzt */
 const LANG = '__LANG__' === '__' + 'LANG__' ? 'de' : '__LANG__';
+/* Schneller: toLocale*-Aufrufe bauen sonst jedes Mal einen neuen Formatierer. Hier werden sie wiederverwendet. */
+(() => {
+  const C = new Map(), get = (T, l, o) => { const k = T.name + '|' + l + '|' + (o ? JSON.stringify(o) : ''); let f = C.get(k); if (!f) { f = new T(l, o); C.set(k, f); } return f; };
+  const has = (o, ks) => o && ks.some(k => o[k] !== undefined);
+  const DK = ['weekday', 'era', 'year', 'month', 'day', 'dateStyle'], TK = ['hour', 'minute', 'second', 'dayPeriod', 'timeStyle', 'fractionalSecondDigits'];
+  const nN = Number.prototype.toLocaleString, dD = Date.prototype.toLocaleDateString, dT = Date.prototype.toLocaleTimeString;
+  Number.prototype.toLocaleString = function (l, o) { try { return get(Intl.NumberFormat, l, o).format(this); } catch (e) { return nN.call(this, l, o); } };
+  Date.prototype.toLocaleDateString = function (l, o) { if (isNaN(this)) return dD.call(this, l, o); try { return get(Intl.DateTimeFormat, l, has(o, DK) || has(o, TK) ? o : Object.assign({year: 'numeric', month: 'numeric', day: 'numeric'}, o)).format(this); } catch (e) { return dD.call(this, l, o); } };
+  Date.prototype.toLocaleTimeString = function (l, o) { if (isNaN(this)) return dT.call(this, l, o); try { return get(Intl.DateTimeFormat, l, has(o, TK) ? o : Object.assign({hour: 'numeric', minute: 'numeric', second: 'numeric'}, o)).format(this); } catch (e) { return dT.call(this, l, o); } };
+})();
 const LOC = {de: 'de-DE', en: 'en-GB', fr: 'fr-FR', es: 'es-ES', ru: 'ru-RU', ar: 'ar-u-nu-latn', zh: 'zh-CN', ary: 'fr-FR'}[LANG] || 'de-DE';
 const DEC = (1.5).toLocaleString(LOC).replace(/\d/g, '');
 const $ = s => document.querySelector(s);
@@ -51,7 +61,22 @@ function unitWatch() {
 }
 const fdate = ts => new Date(ts).toLocaleDateString(LOC, {weekday: 'short', day: 'numeric', month: 'short'});
 const ftime = ts => new Date(ts).toLocaleTimeString(LOC, {hour: '2-digit', minute: '2-digit'});
-const ic = (n, c) => `<i data-lucide="${n}"${c ? ` style="color:${c}"` : ''}></i>`;
+/* Icons gleich als fertiges SVG einsetzen statt sie nach jedem Neuzeichnen per Skript auszutauschen. Das spart einen zweiten Durchlauf durch die Seite. */
+const ICO = new Map();
+const icSvg = n => {
+  if (ICO.has(n)) return ICO.get(n);
+  let out = null;
+  try {
+    const node = window.lucide && lucide.icons[n.replace(/(^|-)([a-z0-9])/g, (m, a, ch) => ch.toUpperCase())];
+    if (node) {
+      const at = o => Object.entries(o).map(([k, v]) => `${k}="${v}"`).join(' ');
+      const kids = (node[2] || []).map(([t, o]) => `<${t} ${at(o)}/>`).join('');
+      out = [`<svg ${at(node[1])} class="lucide lucide-${n}"`, `>${kids}</svg>`];
+    }
+  } catch (e) {}
+  ICO.set(n, out); return out;
+};
+const ic = (n, c) => { const s = icSvg(n); return s ? `${s[0]}${c ? ` style="color:${c}"` : ''}${s[1]}` : `<i data-lucide="${n}"${c ? ` style="color:${c}"` : ''}></i>`; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 /* Spritzstellen werden als feste Kennung gespeichert (bl, br …), nicht als angezeigter Text.
    So bleibt die Zuordnung auch nach einem Sprachwechsel eindeutig. SITES sind nur die Anzeigenamen. */
@@ -209,6 +234,7 @@ try { D = normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { D = de
 splitPersons();
 let storageWarned = false;
 function save() {
+  try { U.dver = (U.dver || 0) + 1; } catch (e) {}
   let json;
   try { json = JSON.stringify(fullData()); } catch (e) { console.error('save', e); if (!storageWarned) { storageWarned = true; toast('Speichern hat nicht geklappt. Bitte Daten sichern und uns den Fehler melden.'); } return; }
   try { localStorage.setItem(KEY, json); } catch (e) { if (!storageWarned && !WEB) { storageWarned = true; toast('Speicher voll. Bitte Daten sichern und alte Fotos löschen.'); } }

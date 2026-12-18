@@ -34,7 +34,11 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink)}
 .screen{flex:1;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;padding:14px 16px 24px;padding-top:max(14px,env(safe-area-inset-top))}
 .tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--card);border-top:2px solid var(--line);padding:6px 4px max(8px,env(safe-area-inset-bottom))}
 .tabbar button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:11px;font-weight:800;color:var(--mute);min-height:48px;border-radius:14px}
-.tabbar button[aria-current=true]{color:var(--ind);background:color-mix(in srgb,var(--ind) 12%,transparent)}
+.tabbar{position:relative}.tabbar button{position:relative;z-index:1;transition:color .25s}
+.tabbar button[aria-current=true]{color:var(--ind)}
+.tabpill{position:absolute;top:6px;left:4px;height:48px;width:calc((100% - 8px) / 5);border-radius:14px;background:color-mix(in srgb,var(--ind) 13%,transparent);transform:translateX(calc(var(--ti,0) * 100%));transition:transform .42s cubic-bezier(.32,.72,0,1);z-index:0}
+.tabbar.nopill .tabpill{transition:none}
+.tabbar button svg{transition:transform .3s cubic-bezier(.32,.72,0,1)}.tabbar button[aria-current=true] svg{transform:translateY(-1px) scale(1.08)}
 .tabbar svg{width:24px;height:24px}
 </style>
 </head>
@@ -102,20 +106,32 @@ h3{margin:0;font-size:15px;font-weight:800;color:var(--mute)}
 </style>
 
 <style>
-.sheet-bg{position:absolute;inset:0;background:#0007;display:flex;align-items:flex-end;z-index:20;animation:fade .22s ease-out}
-.sheet{background:var(--bg);width:100%;max-height:88%;overflow-y:auto;overscroll-behavior:contain;border-radius:26px 26px 0 0;padding:18px 16px 28px;animation:up .32s cubic-bezier(.2,.9,.25,1);will-change:transform}
+.sheet-bg{position:absolute;inset:0;background:rgba(0,0,0,.44);display:flex;align-items:flex-end;z-index:20;animation:fade .32s ease-out}
+.sheet{background:var(--bg);width:100%;max-height:88%;overflow-y:auto;overscroll-behavior:contain;border-radius:26px 26px 0 0;padding:18px 16px 28px;animation:up .46s cubic-bezier(.32,.72,0,1);will-change:transform;box-shadow:0 -10px 40px rgba(0,0,0,.12)}
 .sheet .grab{width:44px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 12px}
 @keyframes up{from{transform:translateY(100%)}}
 .sheet-ghost{position:fixed;inset:0;z-index:30;pointer-events:none}
-.sheet-ghost .sheet-bg{animation:fadeOut .22s ease-in forwards}
-.sheet-ghost .sheet{animation:down .22s cubic-bezier(.4,0,1,1) forwards}
+.sheet-ghost .sheet-bg{animation:fadeOut .3s ease-out forwards}
+.sheet-ghost .sheet{animation:down .3s cubic-bezier(.32,.72,0,1) forwards}
 /* Wechselt nur der Inhalt eines offenen Fensters, springt es nicht neu rein */
 .sheet-bg.still,.sheet-bg.still .sheet{animation:none}
-@keyframes down{to{transform:translateY(100%)}}
+@keyframes down{from{transform:var(--from,none)}to{transform:translateY(105%)}}
 @keyframes fadeOut{to{opacity:0}}
-.screen.tabin>*{animation:tabIn .24s cubic-bezier(.2,.8,.2,1) both}
-.screen.tabin>*:nth-child(2){animation-delay:.02s}.screen.tabin>*:nth-child(3){animation-delay:.04s}.screen.tabin>*:nth-child(n+4){animation-delay:.06s}
-@keyframes tabIn{from{opacity:0;transform:translateY(8px)}}
+/* Fallback ohne View Transitions: nur sanftes Einblenden */
+.screen.tabin{animation:tabFade .26s ease-out}
+@keyframes tabFade{from{opacity:.0}}
+/* Tabwechsel: alter Inhalt gleitet ein Stück weg und blendet aus, neuer kommt aus der Richtung des Tipps */
+#screen{view-transition-name:screen}
+::view-transition-old(root),::view-transition-new(root){animation:none}
+::view-transition-group(screen){animation-duration:.34s}
+::view-transition-old(screen){animation:vtOut .22s cubic-bezier(.4,0,1,1) both}
+::view-transition-new(screen){animation:vtIn .36s cubic-bezier(.22,1,.36,1) both}
+html[data-dir=back]::view-transition-old(screen){animation-name:vtOutB}
+html[data-dir=back]::view-transition-new(screen){animation-name:vtInB}
+@keyframes vtOut{to{opacity:0;transform:translateX(-28px) scale(.985)}}
+@keyframes vtIn{from{opacity:0;transform:translateX(36px) scale(.985)}}
+@keyframes vtOutB{to{opacity:0;transform:translateX(28px) scale(.985)}}
+@keyframes vtInB{from{opacity:0;transform:translateX(-36px) scale(.985)}}
 @keyframes fade{from{opacity:0}}
 label.f{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;background:var(--card);border:2px solid var(--line);border-radius:14px;margin-bottom:10px;font-weight:800}
 label.f input{width:110px;text-align:right;border:0;background:var(--soft);border-radius:10px;padding:8px 10px;min-height:40px}
@@ -297,7 +313,7 @@ svg.lucide{transform-box:fill-box;transform-origin:center}
 .rest svg.lucide-timer{animation:tick 1s steps(2) infinite}
 @keyframes tick{50%{transform:rotate(12deg)}}
 .tabbar svg.lucide{animation:none!important}
-.tabbar button[aria-current=true] svg{animation:pop .35s ease-out!important}
+
 @keyframes pop{40%{transform:scale(1.25)}}
 .set.done .ck{animation:pop .3s ease-out}
 .trophy{animation:bounce 1s ease-out}

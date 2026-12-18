@@ -7,6 +7,33 @@ function sheet(html, opts = {}) {
   U.sheetLocked = !!opts.lock;
   icons();
   $('#sbg').addEventListener('click', e => { if ((e.target.id === 'sbg' && !U.sheetLocked) || e.target.closest('[data-close]')) closeSheet(); });
+  sheetDrag($('#sbg .sheet'));
+}
+/* Fenster nach unten wegwischen: oben am Griff oder wenn der Inhalt ganz oben ist */
+function sheetDrag(el) {
+  if (!el) return;
+  let y0 = 0, dy = 0, t0 = 0, on = false;
+  el.addEventListener('touchstart', e => {
+    if (U.sheetLocked || e.touches.length > 1) return;
+    const grab = e.target.closest('.grab'), tag = e.target.tagName;
+    if (!grab && (el.scrollTop > 0 || /INPUT|TEXTAREA|SELECT/.test(tag))) return;
+    y0 = e.touches[0].clientY; dy = 0; t0 = Date.now(); on = true;
+  }, {passive: true});
+  el.addEventListener('touchmove', e => {
+    if (!on) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { el.style.transform = ''; return; }
+    if (el.scrollTop > 0 && !e.target.closest('.grab')) { on = false; el.style.transform = ''; return; }
+    el.style.transition = 'none'; el.style.transform = `translateY(${dy}px)`;
+    const bg = el.parentElement; if (bg) bg.style.backgroundColor = `rgba(0,0,0,${Math.max(.44 - dy / 900, .05)})`;
+  }, {passive: true});
+  el.addEventListener('touchend', () => {
+    if (!on) return; on = false;
+    const v = dy / Math.max(Date.now() - t0, 1), bg = el.parentElement;
+    if (dy > 120 || (dy > 40 && v > .6)) { closeSheet(); return; }
+    el.style.transition = 'transform .38s cubic-bezier(.32,.72,0,1)'; el.style.transform = '';
+    if (bg) { bg.style.transition = 'background-color .3s'; bg.style.backgroundColor = ''; }
+  });
 }
 const sheetOpen = () => !!$('#sbg');
 function closeSheet() {
@@ -15,9 +42,10 @@ function closeSheet() {
   /* Die alte Ansicht gleitet als Kopie nach unten weg, der Zustand ist aber sofort wieder frei */
   if (bg && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const ghost = document.createElement('div'); ghost.className = 'sheet-ghost'; ghost.setAttribute('aria-hidden', 'true');
+    const sh = bg.querySelector('.sheet'); if (sh && sh.style.transform) { sh.style.setProperty('--from', sh.style.transform); sh.style.transform = ''; sh.style.transition = ''; }
     ghost.appendChild(bg); document.body.appendChild(ghost);
     bg.removeAttribute('id'); bg.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
-    setTimeout(() => ghost.remove(), 230);
+    setTimeout(() => ghost.remove(), 320);
   }
   ov.innerHTML = ''; U.sheetLocked = false;
 }

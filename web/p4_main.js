@@ -3,8 +3,7 @@
 const TABS = [['home', 'Übersicht', 'layout-grid'], ['inj', 'Injektion', 'syringe'], ['train', 'Training', 'dumbbell'], ['body', 'Körper', 'scale'], ['food', 'Ernährung', 'utensils']];
 function icons() { try { window.lucide && lucide.createIcons(); } catch (e) {} }
 function render() {
-  $('#tabbar').innerHTML = TABS.map(t => `<button data-tab="${t[0]}" aria-current="${U.tab === t[0] && !D.session}">${ic(t[2])}${t[1]}</button>`).join('');
-  $('#tabbar').style.display = D.session ? 'none' : '';
+  tabBar();
   const scr = $('#screen'), top = scr.scrollTop;
   const build = () => {
     let html;
@@ -32,6 +31,20 @@ function render() {
   icons();
   hydratePhotos(scr);
 }
+/* Tab-Leiste nur einmal bauen. Danach wandert nur die farbige Markierung weich zum aktiven Tab. */
+function tabBar() {
+  const tb = $('#tabbar'), sig = TABS.map(t => t[1]).join('|');
+  if (tb.dataset.sig !== sig) {
+    tb.innerHTML = `<span class="tabpill" aria-hidden="true"></span>` + TABS.map(t => `<button data-tab="${t[0]}">${ic(t[2])}<span>${t[1]}</span></button>`).join('');
+    tb.dataset.sig = sig; tb.classList.add('nopill');
+    requestAnimationFrame(() => requestAnimationFrame(() => tb.classList.remove('nopill')));
+  }
+  tb.style.display = D.session ? 'none' : '';
+  const i = TABS.findIndex(t => t[0] === U.tab);
+  tb.querySelectorAll('button[data-tab]').forEach(b => b.setAttribute('aria-current', String(b.dataset.tab === U.tab && !D.session)));
+  tb.style.setProperty('--ti', Math.max(i, 0));
+}
+const REDUCED = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
 function restBar() {
   const old = $('#restbar'); if (old) old.remove();
   if (!D.session?.rest) return;
@@ -66,11 +79,20 @@ document.addEventListener('click', e => {
   if (d.tab) {
     if (D.session) return;
     if (U.tab === d.tab) { $('#screen').scrollTo({top: 0, behavior: 'smooth'}); return; }
+    const from = TABS.findIndex(t => t[0] === U.tab), to = TABS.findIndex(t => t[0] === d.tab);
     U.tab = d.tab;
-    /* Erst nur den Tab-Knopf umschalten, damit das Antippen sofort sichtbar ist. Der Inhalt folgt im nächsten Bild mit sanftem Einblenden. */
-    document.querySelectorAll('#tabbar [data-tab]').forEach(b => b.setAttribute('aria-current', String(b.dataset.tab === d.tab)));
-    const go = ++U.tabGo || (U.tabGo = 1); U.reuse = true;
-    requestAnimationFrame(() => setTimeout(() => { if (go !== U.tabGo) return; U.reuse = true; const scr = $('#screen'); scr.scrollTop = 0; render(); scr.scrollTop = 0; scr.classList.remove('tabin'); void scr.offsetWidth; scr.classList.add('tabin'); }, 0));
+    const swap = () => { U.reuse = true; const scr = $('#screen'); scr.scrollTop = 0; render(); scr.scrollTop = 0; };
+    /* Moderner Übergang: alter Inhalt gleitet leicht zur Seite und blendet aus, neuer kommt aus der Tipp-Richtung weich herein */
+    document.documentElement.dataset.dir = to > from ? 'fwd' : 'back';
+    if (document.startViewTransition && !REDUCED() && !U.vt) {
+      tabBar();
+      try { U.vt = document.startViewTransition(swap); U.vt.finished.finally(() => { U.vt = null; }); } catch (e) { U.vt = null; swap(); }
+    } else {
+      if (U.vt) { try { U.vt.skipTransition(); } catch (e) {} }
+      tabBar();
+      const go = ++U.tabGo || (U.tabGo = 1);
+      requestAnimationFrame(() => setTimeout(() => { if (go !== U.tabGo) return; swap(); const scr = $('#screen'); scr.classList.remove('tabin'); void scr.offsetWidth; scr.classList.add('tabin'); }, 0));
+    }
     return;
   }
   if (d.sub) { U.sub = d.sub; render(); return; }

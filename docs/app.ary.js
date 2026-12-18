@@ -1554,6 +1554,33 @@ function sheet(html, opts = {}) {
   U.sheetLocked = !!opts.lock;
   icons();
   $('#sbg').addEventListener('click', e => { if ((e.target.id === 'sbg' && !U.sheetLocked) || e.target.closest('[data-close]')) closeSheet(); });
+  sheetDrag($('#sbg .sheet'));
+}
+/* Fenster nach unten wegwischen: oben am Griff oder wenn der Inhalt ganz oben ist */
+function sheetDrag(el) {
+  if (!el) return;
+  let y0 = 0, dy = 0, t0 = 0, on = false;
+  el.addEventListener('touchstart', e => {
+    if (U.sheetLocked || e.touches.length > 1) return;
+    const grab = e.target.closest('.grab'), tag = e.target.tagName;
+    if (!grab && (el.scrollTop > 0 || /INPUT|TEXTAREA|SELECT/.test(tag))) return;
+    y0 = e.touches[0].clientY; dy = 0; t0 = Date.now(); on = true;
+  }, {passive: true});
+  el.addEventListener('touchmove', e => {
+    if (!on) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy <= 0) { el.style.transform = ''; return; }
+    if (el.scrollTop > 0 && !e.target.closest('.grab')) { on = false; el.style.transform = ''; return; }
+    el.style.transition = 'none'; el.style.transform = `translateY(${dy}px)`;
+    const bg = el.parentElement; if (bg) bg.style.backgroundColor = `rgba(0,0,0,${Math.max(.44 - dy / 900, .05)})`;
+  }, {passive: true});
+  el.addEventListener('touchend', () => {
+    if (!on) return; on = false;
+    const v = dy / Math.max(Date.now() - t0, 1), bg = el.parentElement;
+    if (dy > 120 || (dy > 40 && v > .6)) { closeSheet(); return; }
+    el.style.transition = 'transform .38s cubic-bezier(.32,.72,0,1)'; el.style.transform = '';
+    if (bg) { bg.style.transition = 'background-color .3s'; bg.style.backgroundColor = ''; }
+  });
 }
 const sheetOpen = () => !!$('#sbg');
 function closeSheet() {
@@ -1562,9 +1589,10 @@ function closeSheet() {
   /* Die alte Ansicht gleitet als Kopie nach unten weg, der Zustand ist aber sofort wieder frei */
   if (bg && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const ghost = document.createElement('div'); ghost.className = 'sheet-ghost'; ghost.setAttribute('aria-hidden', 'true');
+    const sh = bg.querySelector('.sheet'); if (sh && sh.style.transform) { sh.style.setProperty('--from', sh.style.transform); sh.style.transform = ''; sh.style.transition = ''; }
     ghost.appendChild(bg); document.body.appendChild(ghost);
     bg.removeAttribute('id'); bg.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
-    setTimeout(() => ghost.remove(), 230);
+    setTimeout(() => ghost.remove(), 320);
   }
   ov.innerHTML = ''; U.sheetLocked = false;
 }
@@ -4357,7 +4385,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.22';
+const APP_VERSION = '1.23';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Batel, bla publicité, men les utilisateurs l les utilisateurs.</p>
@@ -4628,8 +4656,7 @@ if (window.__noCheckin === 1 && window.__testHook) window.__T = f => f({D, HIDDE
 const TABS = [['home', "Nadra 3amma", 'layout-grid'], ['inj', "Injection", 'syringe'], ['train', "Séance", 'dumbbell'], ['body', "Jesm", 'scale'], ['food', "Makla", 'utensils']];
 function icons() { try { window.lucide && lucide.createIcons(); } catch (e) {} }
 function render() {
-  $('#tabbar').innerHTML = TABS.map(t => `<button data-tab="${t[0]}" aria-current="${U.tab === t[0] && !D.session}">${ic(t[2])}${t[1]}</button>`).join('');
-  $('#tabbar').style.display = D.session ? 'none' : '';
+  tabBar();
   const scr = $('#screen'), top = scr.scrollTop;
   const build = () => {
     let html;
@@ -4657,6 +4684,20 @@ function render() {
   icons();
   hydratePhotos(scr);
 }
+/* Tab-Leiste nur einmal bauen. Danach wandert nur die farbige Markierung weich zum aktiven Tab. */
+function tabBar() {
+  const tb = $('#tabbar'), sig = TABS.map(t => t[1]).join('|');
+  if (tb.dataset.sig !== sig) {
+    tb.innerHTML = `<span class="tabpill" aria-hidden="true"></span>` + TABS.map(t => `<button data-tab="${t[0]}">${ic(t[2])}<span>${t[1]}</span></button>`).join('');
+    tb.dataset.sig = sig; tb.classList.add('nopill');
+    requestAnimationFrame(() => requestAnimationFrame(() => tb.classList.remove('nopill')));
+  }
+  tb.style.display = D.session ? 'none' : '';
+  const i = TABS.findIndex(t => t[0] === U.tab);
+  tb.querySelectorAll('button[data-tab]').forEach(b => b.setAttribute('aria-current', String(b.dataset.tab === U.tab && !D.session)));
+  tb.style.setProperty('--ti', Math.max(i, 0));
+}
+const REDUCED = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
 function restBar() {
   const old = $('#restbar'); if (old) old.remove();
   if (!D.session?.rest) return;
@@ -4691,11 +4732,20 @@ document.addEventListener('click', e => {
   if (d.tab) {
     if (D.session) return;
     if (U.tab === d.tab) { $('#screen').scrollTo({top: 0, behavior: 'smooth'}); return; }
+    const from = TABS.findIndex(t => t[0] === U.tab), to = TABS.findIndex(t => t[0] === d.tab);
     U.tab = d.tab;
-    /* Erst nur den Tab-Knopf umschalten, damit das Antippen sofort sichtbar ist. Der Inhalt folgt im nächsten Bild mit sanftem Einblenden. */
-    document.querySelectorAll('#tabbar [data-tab]').forEach(b => b.setAttribute('aria-current', String(b.dataset.tab === d.tab)));
-    const go = ++U.tabGo || (U.tabGo = 1); U.reuse = true;
-    requestAnimationFrame(() => setTimeout(() => { if (go !== U.tabGo) return; U.reuse = true; const scr = $('#screen'); scr.scrollTop = 0; render(); scr.scrollTop = 0; scr.classList.remove('tabin'); void scr.offsetWidth; scr.classList.add('tabin'); }, 0));
+    const swap = () => { U.reuse = true; const scr = $('#screen'); scr.scrollTop = 0; render(); scr.scrollTop = 0; };
+    /* Moderner Übergang: alter Inhalt gleitet leicht zur Seite und blendet aus, neuer kommt aus der Tipp-Richtung weich herein */
+    document.documentElement.dataset.dir = to > from ? 'fwd' : 'back';
+    if (document.startViewTransition && !REDUCED() && !U.vt) {
+      tabBar();
+      try { U.vt = document.startViewTransition(swap); U.vt.finished.finally(() => { U.vt = null; }); } catch (e) { U.vt = null; swap(); }
+    } else {
+      if (U.vt) { try { U.vt.skipTransition(); } catch (e) {} }
+      tabBar();
+      const go = ++U.tabGo || (U.tabGo = 1);
+      requestAnimationFrame(() => setTimeout(() => { if (go !== U.tabGo) return; swap(); const scr = $('#screen'); scr.classList.remove('tabin'); void scr.offsetWidth; scr.classList.add('tabin'); }, 0));
+    }
     return;
   }
   if (d.sub) { U.sub = d.sub; render(); return; }

@@ -2,6 +2,20 @@
 /* ---------- Steuerung ---------- */
 const TABS = [['home', 'Übersicht', 'layout-grid'], ['inj', 'Injektion', 'syringe'], ['train', 'Training', 'dumbbell'], ['body', 'Körper', 'scale'], ['food', 'Ernährung', 'utensils']];
 function icons() { try { window.lucide && lucide.createIcons(); } catch (e) {} }
+/* Zurück aus einer anderen App (z. B. KI): Safari zeigt die Seite manchmal weiß, weil Karten mit content-visibility
+   nicht neu gezeichnet werden. Dann alles sichtbar schalten, neu zeichnen und bei leerer Seite neu laden. */
+const IOSWEB = !IS_APP && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+if (IOSWEB) document.documentElement.classList.add('nocv');
+function wakeUp() {
+  const scr = $('#screen');
+  if (!scr) { location.reload(); return; }
+  document.documentElement.classList.add('nocv');
+  U.tabCache = {}; U.reuse = false;
+  try { render(); } catch (e) { console.error(e); }
+  requestAnimationFrame(() => { document.body.style.transform = 'translateZ(0)'; requestAnimationFrame(() => { document.body.style.transform = ''; if (!IOSWEB) setTimeout(() => document.documentElement.classList.remove('nocv'), 400); }); });
+}
+window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(wakeUp, 60); });
 function render() {
   tabBar();
   const scr = $('#screen'), top = scr.scrollTop;
@@ -178,6 +192,7 @@ document.addEventListener('click', e => {
     case 'actPaste': return pasteSheet('sport');
     case 'startW': return startSession(D.train.dayIndex);
     case 'addEx': return addExSheet();
+    case 'myPlans': return myPlansSheet();
     case 'wkAll': U.wkAll = true; return render();
     case 'doseTog': U.doseOff = !U.doseOff; return render();
     case 'knownBtn': case 'knownBtn2': return knownSheet();

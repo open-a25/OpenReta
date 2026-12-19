@@ -35,11 +35,21 @@ function levelCurve(pastDays, futDays, k) {
   for (let t = now + DAY / 4; t <= now + futDays * DAY; t += DAY / 4) pts.push([t, level(t, k), true]);
   return pts;
 }
+/* mg-Schild an jeder Injektion in der Wirkstoffkurve, farbig nach Dosis (wie in der Gewichtskurve) */
+function injTags(svg, pts, k, h) {
+  if (h < 100 || !pts.length) return svg;
+  const x0 = pts[0][0], x1 = pts[pts.length - 1][0], ys = pts.map(p => p[1]); let y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = (y1 - y0) * .12 || 1; y0 -= pad; y1 += pad;
+  const all = D.inj.filter(i => cmpOf(i) === k && i.mg > 0), lv = [...new Set(all.map(i => i.mg))].sort((a, b) => a - b);
+  const inj = all.filter(i => i.d >= x0 && i.d <= x1).sort((a, b) => a.d - b.d); if (!inj.length) return svg;
+  let lastX = -99; const tags = [];
+  for (const i of inj) { const x = (i.d - x0) / (x1 - x0) * 100; if (x - lastX < 13) continue; lastX = x; const yv = level(i.d + DAY / 2, k), y = (1 - (yv - y0) / (y1 - y0)) * 100; tags.push(`<span class="dosetag" style="left:${Math.min(Math.max(x, 8), 92)}%;top:calc(${Math.max(y, 0)}% - 26px);background:${DOSE_COLS[lv.indexOf(i.mg) % DOSE_COLS.length]}">${fmt(i.mg, 2)} mg</span>`); }
+  return `<div style="position:relative;margin-top:26px">${svg}${tags.join('')}</div>`;
+}
 /* Wirkstoffkurve: ein Wirkstoff als Fläche, mehrere als farbige Linien mit Legende */
 function levelChart(past, fut, h) {
   const ks = curveCmps(), now = Date.now();
   if (!ks.length && usedCmps().length) return `<p class="small mute" style="margin:6px 0">${fmtN('Für {n} gibt es keine verlässliche Halbwertszeit, deshalb keine Kurve. Injektionen, Vial und Einheiten werden trotzdem erfasst.', usedCmps().map(k => CMPS[k].s).join(', '))}</p>`;
-  if (ks.length <= 1) return lineChart(levelCurve(past, fut, ks[0]), cmpCol(ks[0] || 'reta'), {h, now});
+  if (ks.length <= 1) { const pts = levelCurve(past, fut, ks[0]); return injTags(lineChart(pts, cmpCol(ks[0] || 'reta'), {h, now}), pts, ks[0] || 'reta', h); }
   return multiChart(ks.map(k => ({pts: levelCurve(past, fut, k), col: CMPS[k].c})), {h, now});
 }
 const levelBig = (size = 'big') => { const ks = curveCmps(), now = Date.now(); if (!ks.length && usedCmps().length) return `<div class="${size}">–</div>`; return ks.length <= 1 ? `<div class="${size}">${fmt(level(now), 2)}<small>mg</small></div>` : `<div class="cmplv">${ks.map(k => `<div style="color:${CMPS[k].c}"><b>${fmt(level(now, k), 2)}</b><small>mg ${CMPS[k].s}</small></div>`).join('')}</div>`; };
@@ -117,7 +127,8 @@ function inj() {
     <p class="small mute" style="margin:4px 0 0">Durchgezogen: Verlauf. Gestrichelt: Prognose ohne weitere Dosis. ${multiCmp() ? 'Jeder Wirkstoff hat seine eigene Kurve, mg verschiedener Wirkstoffe kann man nicht zusammenzählen.' : fmtN('Schätzung mit Halbwertszeit {n} Tage, keine Messung.', fmt(cmpHalf(usedCmps()[0] || 'reta')))}</p>
     ${pauseBanner()}
     <div class="injbtns"><button class="btn" id="addInj">${ic('plus')}Injektion eintragen</button><button class="btn ghost" style="--c:var(--mute)" id="addSkip">${ic('circle-pause')}Auslassen</button></div>
-  </section>` : emptyCard('syringe', 'var(--ind)', 'Noch keine Injektion', 'Trag deine Injektionen ein. Die App schätzt, wie viel noch im Körper ist, und erinnert dich an die nächste.', 'addInj', 'Injektion eintragen');
+  </section>
+  ${D.weights.length >= 2 && D.inj.some(x => x.mg > 0) ? `<section class="card">${head('Gewicht und Dosis', 'trending-down', 'var(--teal)')}${doseBar()}<div style="color:var(--ink)">${trendChart('#16a896')}</div><p class="small mute" style="margin:6px 0 0">Jede Farbe ist eine Dosisstufe. Das Schild zeigt, ab wann du welche Dosis hattest.</p></section>` : ''}` : emptyCard('syringe', 'var(--ind)', 'Noch keine Injektion', 'Trag deine Injektionen ein. Die App schätzt, wie viel noch im Körper ist, und erinnert dich an die nächste.', 'addInj', 'Injektion eintragen');
   let vialCard;
   if (v) {
     const left = vialLeft(v), frac = left / v.total, dose = li ? li.mg : D.calc.dose, k = conc(v), mixedDays = Math.max(0, Math.round((dayStart(now) - dayStart(v.mixed)) / DAY));
@@ -223,7 +234,8 @@ function train() {
   const seg = `<div class="seg" role="group" aria-label="Bereich" style="grid-template-columns:repeat(3,minmax(0,1fr))"><button aria-pressed="${U.sub === 'kraft'}" data-sub="kraft">Kraft</button><button aria-pressed="${U.sub === 'lauf'}" data-sub="lauf">Laufen</button><button aria-pressed="${U.sub === 'akt'}" data-sub="akt">Mehr</button></div>`;
   if (U.sub === 'lauf') return `<h2>Training</h2>${seg}${runView()}${burnCard()}`;
   if (U.sub === 'akt') return `<h2>Training</h2>${seg}${actView()}${burnCard()}`;
-  const modeSeg = burnCard() + opt('mode', [[1, 'Eigene Auswahl'], [0, 'Wochenplan']], '') + deloadBanner();
+  const nSaved = (D.train.saved || []).length;
+  const modeSeg = burnCard() + opt('mode', [[1, 'Eigene Auswahl'], [0, 'Wochenplan']], '') + `<button class="btn ghost" style="--c:var(--ind);margin:-4px 0 14px" id="myPlans">${ic('folder-open')}Meine Pläne${nSaved ? ` (${nSaved})` : ''}</button>` + deloadBanner();
   const tail = fineCard() + progressCard();
   if (D.train.mode === 1) return `<h2>Training</h2>${seg}${modeSeg}${customView(opt, leanLine())}${tail}`;
   const days = plan(), day = days[D.train.dayIndex % days.length];
@@ -430,8 +442,8 @@ function sessionView() {
 }
 function startSession(dayIdx, custom) {
   const day = custom || plan()[dayIdx % plan().length];
-  D.session = {deload: deloadState().on, planIndex: custom ? -1 : dayIdx % plan().length, custom: !!custom, title: (custom ? custom.title : day.t) + (deloadState().on ? ' (leicht)' : ''), start: Date.now(), rest: null, ex: day.ex.map(({id, sets}) => makeSessionEx(id, sets)),
-    modKey: custom ? modKey(true) : modKey(false, dayIdx % plan().length), base: day.ex.map(({id, sets}) => ({id, sets}))};
+  D.session = {deload: deloadState().on, planIndex: custom ? -1 : dayIdx % plan().length, custom: !!custom, title: (custom ? custom.title : day.t) + (deloadState().on ? ' (leicht)' : ''), start: Date.now(), rest: null, ex: day.ex.filter(e => DATA.ex[e.id]).map(({id, sets}) => makeSessionEx(id, sets)),
+    modKey: custom?.libId ? 'lib:' + custom.libId : custom ? modKey(true) : modKey(false, dayIdx % plan().length), base: day.ex.filter(e => DATA.ex[e.id]).map(({id, sets}) => ({id, sets}))};
   Native.askNotify();
   commit(); $('#screen').scrollTop = 0;
 }

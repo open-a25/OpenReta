@@ -778,6 +778,56 @@ function swapSheet(ei) {
     closeSheet(); commit();
   });
 }
+/* ---------- Meine Pläne: gespeicherte Pläne und Vorlagen nach Muskelgruppe ---------- */
+function libSave(name, ex) {
+  const L = D.train.saved = D.train.saved || [], clean = ex.filter(e => DATA.ex[e.id]).map(e => ({id: e.id, sets: e.sets}));
+  const old = L.find(x => x.name === name);
+  if (old) { old.ex = clean; old.d = Date.now(); return old; }
+  const p = {id: uid(), name: String(name).slice(0, 40), ex: clean, d: Date.now()}; L.unshift(p); return p;
+}
+/* Vorlage für eine Muskelauswahl berechnen, ohne die eigene Auswahl zu verändern */
+function presetPlan(pick) { const keep = D.train.pick; D.train.pick = pick.slice(); try { return customBase(); } finally { D.train.pick = keep; } }
+/* Der Plan, der gerade angezeigt wird (eigene Auswahl oder nächster Tag im Wochenplan) */
+function currentPlan() {
+  if (D.train.mode === 1) { const c = D.train.pick.length ? customPlan() : null; return c ? {name: c.title, ex: c.ex} : null; }
+  const days = plan(), d = days[D.train.dayIndex % days.length]; return d ? {name: d.t, ex: d.ex} : null;
+}
+const planSum = ex => `${fmtN('{n} Übungen', ex.length)}, ${fmtN('{n} Sätze', ex.reduce((n, e) => n + e.sets, 0))}`;
+function myPlansSheet() {
+  const L = D.train.saved || [], cur = currentPlan();
+  sheet(`<h2 class="sh">Meine Pläne</h2>
+    <p class="mute" style="margin-top:-6px">Gespeicherte Pläne jederzeit starten. Gespeichert wird beim Abschluss eines angepassten Trainings, unter „Dein Fortschritt“ oder hier.</p>
+    ${cur && cur.ex.length ? `<div class="card" style="padding:12px"><div class="small mute" style="font-weight:900;margin-bottom:6px">Aktuellen Plan speichern: ${esc(cur.name)}</div><div class="row" style="gap:8px"><input class="inp" id="plName" maxlength="40" value="${esc(cur.name)}" style="flex:1"><button class="btn" style="--c:var(--ind);width:auto;padding:10px 14px" id="plSave">${ic('save')}Speichern</button></div></div>` : ''}
+    <div class="section-title">Gespeichert</div>
+    ${L.length ? `<div class="list">${L.map(p => `<div class="item" data-lib="${p.id}" role="button" tabindex="0">${tile('clipboard-list', 'var(--ind)')}<div style="flex:1;min-width:0"><b>${esc(p.name)}</b><div class="small mute">${planSum(p.ex)}, ${fdate(p.d)}</div></div>${ic('chevron-right', 'var(--mute)')}</div>`).join('')}</div>` : '<p class="small mute">Noch keine gespeicherten Pläne.</p>'}
+    <div class="section-title">Vorlagen nach Muskelgruppe</div>
+    <div class="list">${PRESETS.map((pr, i) => { const c = presetPlan(pr[1]); return `<div class="item" data-libpre="${i}" role="button" tabindex="0">${tile('dumbbell', 'var(--vio)')}<div style="flex:1;min-width:0"><b>${esc(pr[0])}</b><div class="small mute">${planSum(c.ex)}, ${fmtN('etwa {n} min', c.min)}</div></div>${ic('chevron-right', 'var(--mute)')}</div>`; }).join('')}</div>
+    <p class="small mute">Vorlagen passen sich deiner Ausrüstung, Zeit und Erfahrung an.</p>
+    <button class="btn ghost" style="margin-top:10px" data-close>Schließen</button>`);
+  const sv = $('#plSave'); if (sv) sv.onclick = () => { const n = ($('#plName').value || '').trim() || cur.name; libSave(n, cur.ex); save(); toast('Plan gespeichert'); myPlansSheet(); };
+  document.querySelectorAll('[data-lib]').forEach(el => el.onclick = () => { const p = (D.train.saved || []).find(x => x.id === el.dataset.lib); if (p) planDetail(p, false); });
+  document.querySelectorAll('[data-libpre]').forEach(el => el.onclick = () => { const pr = PRESETS[+el.dataset.libpre], c = presetPlan(pr[1]); planDetail({name: pr[0], ex: c.ex, pick: pr[1]}, true); });
+}
+function planDetail(p, preset) {
+  const ex = p.ex.filter(e => DATA.ex[e.id]), off = ex.filter(e => !avail(e.id)).length;
+  sheet(`<h2 class="sh">${esc(p.name)}</h2><p class="mute" style="margin-top:-6px">${planSum(ex)}${preset ? '' : `, ${fmtN('gespeichert am {n}', fdate(p.d))}`}</p>
+    <div class="list">${ex.map(e => exRow(e.id, e.sets)).join('')}</div>
+    ${off ? `<p class="small" style="color:var(--ora);font-weight:800">${fmtN('{n} Übungen passen nicht zu deiner Ausrüstung.', off)}</p>` : ''}
+    <button class="btn" style="--c:var(--vio);margin-top:12px" id="plStart">${ic('play')}Training starten</button>
+    ${preset ? `<button class="btn ghost" style="--c:var(--ind);margin-top:10px" id="plKeep">${ic('save')}Unter „Meine Pläne“ speichern</button><button class="btn ghost" style="--c:var(--teal);margin-top:10px" id="plPick">${ic('target')}Als eigene Auswahl übernehmen</button>`
+      : `<div class="row" style="gap:8px;margin-top:10px"><input class="inp" id="plRen" maxlength="40" value="${esc(p.name)}" style="flex:1"><button class="btn ghost" style="--c:var(--ind);width:auto;padding:10px 14px" id="plRenGo">${ic('pencil')}Umbenennen</button></div>
+         <button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="plDel">${ic('trash-2')}Plan löschen</button>`}
+    <button class="btn ghost" style="margin-top:10px" id="plBack">${ic('arrow-left')}Zurück</button>`);
+  $('#plStart').onclick = () => { if (D.session) { toast('Erst das laufende Training beenden.'); return; } closeSheet(); startSession(0, {title: p.name, ex, libId: preset ? null : p.id}); };
+  $('#plBack').onclick = () => myPlansSheet();
+  if (preset) {
+    $('#plKeep').onclick = () => { libSave(p.name, ex); save(); toast('Unter „Meine Pläne“ gespeichert'); myPlansSheet(); };
+    $('#plPick').onclick = () => { D.train.mode = 1; D.train.pick = p.pick.slice(); closeSheet(); commit(); };
+  } else {
+    $('#plRenGo').onclick = () => { const n = ($('#plRen').value || '').trim(); if (!n) return; p.name = n.slice(0, 40); save(); toast('Umbenannt'); planDetail(p, false); };
+    $('#plDel').onclick = () => confirmSheet(fmtN('Plan „{n}“ löschen?', p.name), 'Löschen', () => { D.train.saved = (D.train.saved || []).filter(x => x !== p); commit(); myPlansSheet(); });
+  }
+}
 /* Im Training eine Übung dazunehmen, nach Muskel sortiert */
 function addExSheet() {
   const s = D.session; if (!s) return;
@@ -809,7 +859,7 @@ function finishWorkout() {
     ${records.length ? `<div class="card" style="text-align:left">${head('Neue Bestwerte', 'trophy', '#e2a400')}${records.map(id => `<div class="small" style="font-weight:800">${esc(DATA.ex[id].n)}</div>`).join('')}</div>` : ''}
     ${U.modPend ? `<div class="card" style="text-align:left">${head('Training angepasst', 'pencil', 'var(--ind)')}<p class="small mute" style="margin:0 0 10px">Du hast Übungen oder Sätze geändert. Soll der Plan beim nächsten Mal so aussehen?</p><button class="btn" style="--c:var(--ind)" id="modSave">${ic('save')}Für nächstes Mal speichern</button></div>` : ''}
     <button class="btn" data-close style="--c:var(--teal)">Weiter</button></div>`);
-  const ms = $('#modSave'); if (ms) ms.onclick = () => { const p = U.modPend; if (!p) return; D.train.mods = {...(D.train.mods || {}), [p.key]: p.ex}; U.modPend = null; commit(); ms.disabled = true; ms.innerHTML = ic('check') + 'Gespeichert'; toast('Plan gespeichert'); };
+  const ms = $('#modSave'); if (ms) ms.onclick = () => { const p = U.modPend; if (!p) return; if (p.key.startsWith('lib:')) { const lp = (D.train.saved || []).find(x => 'lib:' + x.id === p.key); if (lp) { lp.ex = p.ex; lp.d = Date.now(); } } else { D.train.mods = {...(D.train.mods || {}), [p.key]: p.ex}; libSave(s.title.replace(/ \(leicht\)$/, ''), p.ex); } U.modPend = null; commit(); ms.disabled = true; ms.innerHTML = ic('check') + 'Gespeichert'; toast('Plan gespeichert, auch unter „Meine Pläne“'); };
   confetti();
 }
 /* Vergleich mit dem Mal davor für eine Übung dieser Einheit */
@@ -827,6 +877,7 @@ function wkToPlan(w, by) {
   if (m) { D.train.mode = 0; D.train.days = +m[1]; D.train.dayIndex = +m[2]; }
   else if (c) { D.train.mode = 1; if (c[1]) D.train.pick = c[1].split('+'); D.train.cdur = +c[2]; }
   D.train.mods = {...(D.train.mods || {}), [key]: ex};
+  libSave(`${w.title || 'Training'} (${fdate(w.d)})`, ex);
   const off = ex.filter(e => !avail(e.id)).length;
   closeSheet(); commit(); toast(off ? fmtN('Plan gespeichert. {n} Übungen passen nicht zu deiner Ausrüstung und werden ausgelassen.', off) : 'Als aktuellen Trainingsplan gespeichert');
 }

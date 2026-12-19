@@ -79,7 +79,7 @@ function tick() {
 document.addEventListener('click', e => { if (e.target.closest('[data-histall]')) { U.histAll = true; render(); } });
 document.addEventListener('click', e => {
   if (e.target.closest('#overlay')) return;
-  const el = e.target.closest('[data-opt],[data-eqt],[data-rmex],[data-modreset],[data-pick],[data-preset],[data-tab],[data-sub],[data-ex],[data-day],[data-metric],[data-vial],[data-water],[data-ck],[data-badge],[data-add],[data-injedit],[data-wedit],[data-fedit],[data-fday],[data-swap],[data-addset],[data-delset],[data-prog],[data-wk],[data-run],[data-posegal],[data-outedit],[data-skipedit],[data-runper],[data-busy],[data-unskip],[data-vsel],[data-act],[data-aedit],[data-cicard],[data-pmonth],button[id]');
+  const el = e.target.closest('[data-opt],[data-eqt],[data-dosecmp],[data-rmex],[data-modreset],[data-pick],[data-preset],[data-tab],[data-sub],[data-ex],[data-day],[data-metric],[data-vial],[data-water],[data-ck],[data-badge],[data-add],[data-injedit],[data-wedit],[data-fedit],[data-fday],[data-swap],[data-addset],[data-delset],[data-prog],[data-wk],[data-run],[data-posegal],[data-outedit],[data-skipedit],[data-runper],[data-busy],[data-unskip],[data-vsel],[data-act],[data-aedit],[data-cicard],[data-pmonth],button[id]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) {
@@ -126,6 +126,7 @@ document.addEventListener('click', e => {
   if (d.swap) { swapSheet(+d.swap); return; }
   if (d.busy) { busySheet(+d.busy); return; }
   if (d.rmex) { const s = D.session, i = +d.rmex; if (s && s.ex[i] && !s.ex[i].sets.some(x => x.done)) { const n = DATA.ex[s.ex[i].id].n; s.ex.splice(i, 1); commit(); toast(fmtN('{n} entfernt', n)); } return; }
+  if (d.dosecmp) { U.doseCmp = d.dosecmp; render(); return; }
   if (d.modreset) { if (D.train.mods) delete D.train.mods[d.modreset]; commit(); toast('Original-Plan wiederhergestellt'); return; }
   if (d.unskip) { D.session.ex[+d.unskip].skipped = false; commit(); return; }
   if (d.posegal) { poseGallery(d.posegal); return; }
@@ -178,6 +179,7 @@ document.addEventListener('click', e => {
     case 'startW': return startSession(D.train.dayIndex);
     case 'addEx': return addExSheet();
     case 'wkAll': U.wkAll = true; return render();
+    case 'doseTog': U.doseOff = !U.doseOff; return render();
     case 'knownBtn': case 'knownBtn2': return knownSheet();
     case 'gymBtn': return gymSheet();
     case 'startC': return startSession(0, customPlan());

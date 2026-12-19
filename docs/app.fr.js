@@ -1572,7 +1572,7 @@ function body() {
   ${changed}
   <section class="card">
     <div class="chips" style="margin-bottom:12px">${metrics.map(x => `<button class="chip" style="--c:${x[3]};border:0;min-height:36px;${x[0] === U.bodyMetric ? `background:${x[3]};color:#fff` : ''}" data-metric="${x[0]}">${x[1]}</button>`).join('')}</div>
-    ${pts.length >= 2 ? `<div style="color:var(--ink)">${m[0] === 'kg' ? trendChart(m[3]) : lineChart(pts, m[3], {h: 150, dots: true})}</div>
+    ${pts.length >= 2 ? `${m[0] === 'kg' ? doseBar() : ''}<div style="color:var(--ink)">${m[0] === 'kg' ? trendChart(m[3]) : lineChart(pts, m[3], {h: 150, dots: true})}</div>
     <div class="row between small mute" style="margin-top:6px"><span>${fdate(pts[0][0])}</span><span>${m[0] === 'kg' ? "Points : mesures, ligne : tendance" : `${m[1]} in ${m[2]}`}</span><span>${fdate(pts[pts.length - 1][0])}</span></div>` : `<p class="small mute" style="margin:0">À partir de 2 mesures, tu verras l'évolution ici.</p>`}
   </section>
   <button class="btn" style="--c:var(--teal)" id="addW">${ic('plus')}Noter une mesure</button>
@@ -2570,8 +2570,25 @@ function tempoCard() {
     ${losing ? `<div style="position:relative;margin-top:12px"><div class="bar" style="--c:${col};position:relative"><span style="position:absolute;left:${.5 / 1.5 * 100}%;width:${.5 / 1.5 * 100}%;top:0;bottom:0;background:color-mix(in srgb,var(--teal) 25%,transparent)"></span><i style="width:${Math.min(p / 1.5, 1) * 100}%"></i></div><div class="row between small mute" style="margin-top:4px"><span>0 %</span><span>0,5 à 1 %</span><span>1,5 %</span></div></div>` : ''}
     ${msg}${lean}</section>`;
 }
+/* Dosis zum Zeitpunkt jeder Messung: Farbe pro Dosisstufe, Schild bei jedem Dosiswechsel */
+const DOSE_COLS = ['#3d9cf0', '#16a896', '#8bbd2f', '#f6ad1f', '#f8832f', '#ec4c6a', '#c2185b', '#9d5cf0', '#5e48c9', '#2a7fb8'];
+function doseCmp() {
+  const cnt = {}; for (const i of D.inj) if (i.mg > 0) { const k = cmpOf(i); cnt[k] = (cnt[k] || 0) + (CMPS[k].cat === 'glp' ? 1000 : 1); }
+  const ks = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]); if (!ks.length) return null;
+  return ks.includes(U.doseCmp) ? U.doseCmp : ks[0];
+}
+function doseInfo(tr) {
+  const k = doseCmp(); if (!k || U.doseOff) return null;
+  const inj = D.inj.filter(i => cmpOf(i) === k && i.mg > 0).sort((a, b) => a.d - b.d); if (!inj.length) return null;
+  const at = t => { let mg = null; for (const i of inj) { if (i.d <= t + DAY / 2) mg = i.mg; else break; } return mg; };
+  const ds = tr.map(p => at(p.d)); if (!ds.some(x => x != null)) return null;
+  const lv = [...new Set(ds.filter(x => x != null))].sort((a, b) => a - b);
+  const col = mg => mg == null ? 'var(--mute)' : DOSE_COLS[lv.indexOf(mg) % DOSE_COLS.length];
+  return {k, ds, lv, col};
+}
 function trendChart(col) {
   const tr = weightTrend(); if (tr.length < 2) return '';
+  const di = doseInfo(tr); if (di) return doseChart(tr, di);
   const W = 320, H = 150, x0 = tr[0].d, x1 = tr[tr.length - 1].d;
   let y0 = Math.min(...tr.map(p => Math.min(p.kg, p.t))), y1 = Math.max(...tr.map(p => Math.max(p.kg, p.t)));
   const goal = D.profile?.goalKg; const pad = (y1 - y0) * .12 || 1; y0 -= pad; y1 += pad;
@@ -2585,6 +2602,31 @@ function trendChart(col) {
   </svg>`;
 }
 
+function doseChart(tr, di) {
+  const W = 320, H = 170, x0 = tr[0].d, x1 = tr[tr.length - 1].d;
+  let y0 = Math.min(...tr.map(p => Math.min(p.kg, p.t))), y1 = Math.max(...tr.map(p => Math.max(p.kg, p.t)));
+  const pad = (y1 - y0) * .14 || 1; y0 -= pad; y1 += pad * 2.2;
+  const X = x => (x - x0) / (x1 - x0 || 1) * W, Y = y => H - (y - y0) / (y1 - y0) * H;
+  /* Linie in Abschnitte gleicher Dosis teilen */
+  const segs = []; for (let i = 1; i < tr.length; i++) { const c = di.col(di.ds[i - 1]), last = segs[segs.length - 1]; const a = `${X(tr[i - 1].d).toFixed(1)},${Y(tr[i - 1].t).toFixed(1)}`, b = `${X(tr[i].d).toFixed(1)},${Y(tr[i].t).toFixed(1)}`; if (last && last.c === c) last.d += `L${b}`; else segs.push({c, d: `M${a}L${b}`}); }
+  /* Schilder nur beim Wechsel, mit Abstand, damit nichts übereinanderliegt */
+  const labels = []; let lastX = -99;
+  di.ds.forEach((mg, i) => { if (mg == null || (i && di.ds[i - 1] === mg)) return; const x = X(tr[i].d) / W * 100; if (x - lastX < 15 && labels.length) return; lastX = x; labels.push({x, y: Y(tr[i].t) / H * 100, mg, c: di.col(mg)}); });
+  const u = CMPS[di.k].unit || 'mg';
+  return `<div style="position:relative">
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:${H}px;display:block;overflow:visible">
+      ${tr.map((p, i) => `<circle cx="${X(p.d)}" cy="${Y(p.kg)}" r="3" fill="${di.col(di.ds[i])}" fill-opacity=".45"/>`).join('')}
+      ${segs.map(s => `<path class="draw" d="${s.d}" fill="none" stroke="${s.c}" stroke-width="4" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>`).join('')}
+    </svg>
+    ${labels.map(l => `<span class="dosetag" style="left:${Math.min(Math.max(l.x, 9), 91)}%;top:calc(${l.y}% - 30px);background:${l.c}">${fmt(l.mg, 2)} ${u}</span>`).join('')}
+  </div>
+  <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">${di.lv.map(mg => `<span class="small" style="display:inline-flex;align-items:center;gap:5px;font-weight:800"><i style="width:12px;height:12px;border-radius:4px;background:${di.col(mg)};display:inline-block"></i>${fmt(mg, 2)} ${u}</span>`).join('')}</div>`;
+}
+/* Auswahl über dem Diagramm: Dosis ein/aus und welches Mittel */
+function doseBar() {
+  const ks = [...new Set(D.inj.filter(i => i.mg > 0).map(cmpOf))]; if (!ks.length) return '';
+  return `<div class="row between" style="gap:8px;margin-bottom:8px"><span class="small mute">${U.doseOff ? "Poids et tendance" : "La couleur montre la dose à ce moment"}</span><div class="row" style="gap:6px">${!U.doseOff && ks.length > 1 ? ks.map(k => `<button class="chip preset" style="--c:${cmpCol(k)};${k === doseCmp() ? `background:${cmpCol(k)};color:#fff` : ''}" data-dosecmp="${k}">${esc(CMPS[k].s)}</button>`).join('') : ''}<button class="chip preset" style="--c:var(--vio)" id="doseTog">${ic(U.doseOff ? 'syringe' : 'eye-off')}${U.doseOff ? "Afficher la dose" : "Désactivé"}</button></div></div>`;
+}
 /* ---------- Spritzstellen-Karte ---------- */
 const SITE_POS = {bl: [42, 41], br: [58, 41], tl: [42, 62], tr: [58, 62], al: [29, 32], ar: [71, 32]};
 /* Die Figur ist von vorne gezeichnet: „links“ ist die linke Körperseite, also rechts im Bild. Deshalb gespiegelt. */
@@ -4650,7 +4692,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.29';
+const APP_VERSION = '1.30';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Gratuit, sans pub, par des utilisateurs pour des utilisateurs.</p>
@@ -5024,7 +5066,7 @@ function tick() {
 document.addEventListener('click', e => { if (e.target.closest('[data-histall]')) { U.histAll = true; render(); } });
 document.addEventListener('click', e => {
   if (e.target.closest('#overlay')) return;
-  const el = e.target.closest('[data-opt],[data-eqt],[data-rmex],[data-modreset],[data-pick],[data-preset],[data-tab],[data-sub],[data-ex],[data-day],[data-metric],[data-vial],[data-water],[data-ck],[data-badge],[data-add],[data-injedit],[data-wedit],[data-fedit],[data-fday],[data-swap],[data-addset],[data-delset],[data-prog],[data-wk],[data-run],[data-posegal],[data-outedit],[data-skipedit],[data-runper],[data-busy],[data-unskip],[data-vsel],[data-act],[data-aedit],[data-cicard],[data-pmonth],button[id]');
+  const el = e.target.closest('[data-opt],[data-eqt],[data-dosecmp],[data-rmex],[data-modreset],[data-pick],[data-preset],[data-tab],[data-sub],[data-ex],[data-day],[data-metric],[data-vial],[data-water],[data-ck],[data-badge],[data-add],[data-injedit],[data-wedit],[data-fedit],[data-fday],[data-swap],[data-addset],[data-delset],[data-prog],[data-wk],[data-run],[data-posegal],[data-outedit],[data-skipedit],[data-runper],[data-busy],[data-unskip],[data-vsel],[data-act],[data-aedit],[data-cicard],[data-pmonth],button[id]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) {
@@ -5071,6 +5113,7 @@ document.addEventListener('click', e => {
   if (d.swap) { swapSheet(+d.swap); return; }
   if (d.busy) { busySheet(+d.busy); return; }
   if (d.rmex) { const s = D.session, i = +d.rmex; if (s && s.ex[i] && !s.ex[i].sets.some(x => x.done)) { const n = DATA.ex[s.ex[i].id].n; s.ex.splice(i, 1); commit(); toast(fmtN("{n} retiré", n)); } return; }
+  if (d.dosecmp) { U.doseCmp = d.dosecmp; render(); return; }
   if (d.modreset) { if (D.train.mods) delete D.train.mods[d.modreset]; commit(); toast("Programme d'origine restauré"); return; }
   if (d.unskip) { D.session.ex[+d.unskip].skipped = false; commit(); return; }
   if (d.posegal) { poseGallery(d.posegal); return; }
@@ -5123,6 +5166,7 @@ document.addEventListener('click', e => {
     case 'startW': return startSession(D.train.dayIndex);
     case 'addEx': return addExSheet();
     case 'wkAll': U.wkAll = true; return render();
+    case 'doseTog': U.doseOff = !U.doseOff; return render();
     case 'knownBtn': case 'knownBtn2': return knownSheet();
     case 'gymBtn': return gymSheet();
     case 'startC': return startSession(0, customPlan());

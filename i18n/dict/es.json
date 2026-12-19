@@ -2422,5 +2422,19 @@
 "Antwort übernehmen": "Usar la respuesta",
 "Kopier dort die Antwort und tipp dann hier.": "Copia allí la respuesta y luego toca aquí.",
 "{n} entfernt": "{n} quitado",
-"Original-Plan wiederhergestellt": "Plan original restaurado"
+"Original-Plan wiederhergestellt": "Plan original restaurado",
+"Nach deinem ersten Training siehst du hier jede Trainingseinheit und wie viel stärker du geworden bist.": "Tras tu primer entrenamiento verás aquí cada sesión y cuánto más fuerte te has vuelto.",
+"Training vom {n}": "Entrenamiento del {n}",
+"Fortschritt pro Übung": "Progreso por ejercicio",
+"stärker als beim letzten Mal": "más fuerte que la última vez",
+"% zum letzten Mal": "% respecto a la última vez",
+"Wie beim letzten Mal": "Igual que la última vez",
+"Plan gespeichert. {n} Übungen passen nicht zu deiner Ausrüstung und werden ausgelassen.": "Plan guardado. {n} ejercicios no encajan con tu equipamiento y se omitirán.",
+"Als aktuellen Trainingsplan gespeichert": "Guardado como plan de entrenamiento actual",
+"Als aktuellen Trainingsplan speichern": "Guardar como plan actual",
+"Übungen und Satzzahl dieser Einheit werden dein Plan für diesen Trainingstag und als Nächstes dran sein.": "Los ejercicios y series de esta sesión serán tu plan para este día y serán lo próximo.",
+"{n} stärker": "{n} más fuerte",
+"{n} Übungen": "{n} ejercicios",
+"{n} Sätze": "{n} series",
+"Erstes Mal": "Primera vez"
 }

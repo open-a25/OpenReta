@@ -2422,5 +2422,19 @@
 "Antwort übernehmen": "Khod l jawab",
 "Kopier dort die Antwort und tipp dann hier.": "Copier l jawab temma, men b3d tape hna.",
 "{n} entfernt": "{n} t7eyed",
-"Original-Plan wiederhergestellt": "L plan l asli rje3"
+"Original-Plan wiederhergestellt": "L plan l asli rje3",
+"Nach deinem ersten Training siehst du hier jede Trainingseinheit und wie viel stärker du geworden bist.": "Men b3d awel séance, ghadi tchouf hna kol séance w ch7al wliti a9wa.",
+"Training vom {n}": "Séance dyal {n}",
+"Fortschritt pro Übung": "Taqaddum f kol exercice",
+"stärker als beim letzten Mal": "a9wa men l merra li fatet",
+"% zum letzten Mal": "% 3la l merra li fatet",
+"Wie beim letzten Mal": "Bhal l merra li fatet",
+"Plan gespeichert. {n} Übungen passen nicht zu deiner Ausrüstung und werden ausgelassen.": "L plan tsjel. {n} exercices ma kaymchiwch m3a l matériel dyalek w ghadi yt7eydo.",
+"Als aktuellen Trainingsplan gespeichert": "Tsjel ka plan dyal daba",
+"Als aktuellen Trainingsplan speichern": "Sjel ka plan dyal daba",
+"Übungen und Satzzahl dieser Einheit werden dein Plan für diesen Trainingstag und als Nächstes dran sein.": "Les exercices w 3adad les séries dyal had séance ghadi ywelliw l plan dyal had nhar w homa li jayin.",
+"{n} stärker": "{n} a9wa",
+"{n} Übungen": "{n} exercices",
+"{n} Sätze": "{n} séries",
+"Erstes Mal": "Awel merra"
 }

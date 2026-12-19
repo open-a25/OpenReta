@@ -797,7 +797,7 @@ function finishWorkout() {
   const min = Math.max(1, Math.round((Date.now() - s.start) / 60000)), vol = sets.reduce((m, x) => m + x.w * x.r, 0);
   const prev = new Set(D.workouts.filter(w => w.kind === 'kraft').flatMap(w => (w.sets || []).map(x => x.ex)));
   const records = [...new Set(sets.map(x => x.ex))].filter(id => { if (!prev.has(id)) return false; const h = exHistory(id), best = Math.max(...h.map(x => x.rm), 0), now = Math.max(...sets.filter(x => x.ex === id && x.w > 0).map(x => x.r === 1 ? x.w : x.w * (1 + x.r / 30)), 0); return now > best + .01; });
-  const wk = {id: uid(), d: s.start, kind: 'kraft', title: s.title, planIndex: s.planIndex, min, sets, deload: !!s.deload};
+  const wk = {id: uid(), d: s.start, kind: 'kraft', title: s.title, planIndex: s.planIndex, modKey: s.modKey, min, sets, deload: !!s.deload};
   D.workouts.push(wk); hcPush([hcWorkout(wk)]);
   sortBy('workouts');
   if (!s.custom) D.train.dayIndex = (s.planIndex + 1) % plan().length;
@@ -812,15 +812,36 @@ function finishWorkout() {
   const ms = $('#modSave'); if (ms) ms.onclick = () => { const p = U.modPend; if (!p) return; D.train.mods = {...(D.train.mods || {}), [p.key]: p.ex}; U.modPend = null; commit(); ms.disabled = true; ms.innerHTML = ic('check') + 'Gespeichert'; toast('Plan gespeichert'); };
   confetti();
 }
+/* Vergleich mit dem Mal davor für eine Übung dieser Einheit */
+function wkTrend(w, id, ss) {
+  const best = Math.max(0, ...ss.filter(s => s.w > 0 && s.r > 0).map(s => s.r === 1 ? s.w : s.w * (1 + s.r / 30))); if (!best) return '';
+  const h = exHistory(id), i = h.findIndex(x => dayKey(x.d) === dayKey(w.d)); if (i <= 0) return `<div class="small" style="color:var(--ind);font-weight:800">Erstes Mal</div>`;
+  const pct = (best / h[i - 1].rm - 1) * 100;
+  return `<div class="small" style="color:${pct > .5 ? 'var(--teal)' : pct < -.5 ? 'var(--ora)' : 'var(--mute)'};font-weight:800">${pct > .5 ? '+' + fmt(pct, 0) + ' % ' + 'stärker als beim letzten Mal' : pct < -.5 ? fmt(pct, 0) + ' % zum letzten Mal' : 'Wie beim letzten Mal'}</div>`;
+}
+/* Eine erledigte Einheit als aktuellen Plan übernehmen */
+function wkToPlan(w, by) {
+  const ex = Object.entries(by).filter(([id]) => DATA.ex[id]).map(([id, ss]) => ({id, sets: Math.max(1, Math.min(10, ss.length))}));
+  let key = w.modKey || (w.planIndex >= 0 ? `w${Math.min(Math.max(D.train.days, 2), 6)}:${w.planIndex}` : modKey(true));
+  const m = key.match(/^w(\d):(\d+)$/), c = key.match(/^c:([^:]*):(\d+)$/);
+  if (m) { D.train.mode = 0; D.train.days = +m[1]; D.train.dayIndex = +m[2]; }
+  else if (c) { D.train.mode = 1; if (c[1]) D.train.pick = c[1].split('+'); D.train.cdur = +c[2]; }
+  D.train.mods = {...(D.train.mods || {}), [key]: ex};
+  const off = ex.filter(e => !avail(e.id)).length;
+  closeSheet(); commit(); toast(off ? fmtN('Plan gespeichert. {n} Übungen passen nicht zu deiner Ausrüstung und werden ausgelassen.', off) : 'Als aktuellen Trainingsplan gespeichert');
+}
 function workoutSheet(w) {
   const by = {};
   for (const s of w.sets || []) (by[s.ex] = by[s.ex] || []).push(s);
   sheet(`<h2 class="sh">${esc(w.title || 'Krafttraining')}</h2><p class="mute" style="margin-top:-6px">${fdate(w.d)}, ${ftime(w.d)}, ${fmt(w.min, 0)} min</p>
     <label class="f" for="f_wkcal">${ic('flame', 'var(--ora)')} Verbrannt<span class="row" style="gap:6px"><input id="f_wkcal" type="text" inputmode="numeric" value="${w.kcal ?? ''}" placeholder="${burned({...w, kcal: undefined})}"><span class="small mute">kcal</span></span></label>
     <p class="small mute" style="margin-top:-4px">Leer lassen für die Schätzung (${burned({...w, kcal: undefined})} kcal) oder den Wert deiner Uhr eintragen.</p>
-    ${Object.entries(by).map(([id, ss]) => `<div class="card" style="padding:12px"><b>${esc(DATA.ex[id]?.n || id)}</b><div class="small mute">${ss.map(s => `${fmt(s.w)} kg × ${s.r}`).join(', ')}</div></div>`).join('') || '<p class="mute">Keine Sätze gespeichert.</p>'}
+    ${Object.entries(by).map(([id, ss]) => { const tr = wkTrend(w, id, ss); return `<div class="card" style="padding:12px;cursor:pointer" data-wkprog="${id}"><div class="row" style="gap:10px;align-items:center">${DATA.ex[id] ? figCanvas(id, 40) : ''}<div style="flex:1;min-width:0"><b>${esc(DATA.ex[id]?.n || id)}</b><div class="small mute">${ss.map(s => `${fmt(s.w)} kg × ${s.r}`).join(', ')}</div>${tr}</div>${ic('chevron-right', 'var(--mute)')}</div></div>`; }).join('') || '<p class="mute">Keine Sätze gespeichert.</p>'}
+    ${Object.keys(by).some(id => DATA.ex[id]) ? `<button class="btn" style="--c:var(--ind);margin-bottom:10px" id="wkPlan">${ic('save')}Als aktuellen Trainingsplan speichern</button><p class="small mute" style="margin:-4px 0 12px">Übungen und Satzzahl dieser Einheit werden dein Plan für diesen Trainingstag und als Nächstes dran sein.</p>` : ''}
     <button class="btn ghost" style="--c:var(--pro)" id="wkDel">${ic('trash-2')}Training löschen</button><button class="btn" style="margin-top:10px" data-close>Fertig</button>`);
   $('#f_wkcal').addEventListener('change', () => { const v = num($('#f_wkcal').value); w.kcal = v == null ? undefined : Math.round(v); hcPush([hcWorkout(w)]); save(); render(); });
+  document.querySelectorAll('[data-wkprog]').forEach(c => c.onclick = () => { if (DATA.ex[c.dataset.wkprog]) progSheet(c.dataset.wkprog); });
+  const wp = $('#wkPlan'); if (wp) wp.onclick = () => wkToPlan(w, by);
   $('#wkDel').onclick = () => confirmSheet('Training löschen?', 'Löschen', () => { D.workouts = D.workouts.filter(x => x !== w); hcDel('workout', w.id); commit(); });
 }
 function progSheet(id) {

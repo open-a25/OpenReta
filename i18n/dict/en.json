@@ -2422,5 +2422,19 @@
 "Antwort übernehmen": "Use the answer",
 "Kopier dort die Antwort und tipp dann hier.": "Copy the answer there, then tap here.",
 "{n} entfernt": "{n} removed",
-"Original-Plan wiederhergestellt": "Original plan restored"
+"Original-Plan wiederhergestellt": "Original plan restored",
+"Nach deinem ersten Training siehst du hier jede Trainingseinheit und wie viel stärker du geworden bist.": "After your first workout you'll see every session here and how much stronger you've become.",
+"Training vom {n}": "Workout on {n}",
+"Fortschritt pro Übung": "Progress per exercise",
+"stärker als beim letzten Mal": "stronger than last time",
+"% zum letzten Mal": "% vs. last time",
+"Wie beim letzten Mal": "Same as last time",
+"Plan gespeichert. {n} Übungen passen nicht zu deiner Ausrüstung und werden ausgelassen.": "Plan saved. {n} exercises don't match your equipment and will be skipped.",
+"Als aktuellen Trainingsplan gespeichert": "Saved as your current workout plan",
+"Als aktuellen Trainingsplan speichern": "Save as current workout plan",
+"Übungen und Satzzahl dieser Einheit werden dein Plan für diesen Trainingstag und als Nächstes dran sein.": "The exercises and set counts of this session become your plan for this training day and will be up next.",
+"{n} stärker": "{n} stronger",
+"{n} Übungen": "{n} exercises",
+"{n} Sätze": "{n} sets",
+"Erstes Mal": "First time"
 }

@@ -224,7 +224,7 @@ function train() {
   if (U.sub === 'lauf') return `<h2>Training</h2>${seg}${runView()}${burnCard()}`;
   if (U.sub === 'akt') return `<h2>Training</h2>${seg}${actView()}${burnCard()}`;
   const modeSeg = burnCard() + opt('mode', [[1, 'Eigene Auswahl'], [0, 'Wochenplan']], '') + deloadBanner();
-  const tail = fineCard() + progressCard() + recentCard();
+  const tail = fineCard() + progressCard();
   if (D.train.mode === 1) return `<h2>Training</h2>${seg}${modeSeg}${customView(opt, leanLine())}${tail}`;
   const days = plan(), day = days[D.train.dayIndex % days.length];
   const sets = day.ex.reduce((n, e) => n + e.sets, 0);
@@ -281,24 +281,28 @@ function burnCard() {
     <p class="small mute" style="margin:8px 0 0">Ohne Grundumsatz, der steckt schon im Tagesziel.${D.settings.addSport ? ' Wird auf dein Kalorienziel des Tages draufgerechnet.' : ''} Werte von deiner Uhr kannst du beim Training eintragen.</p>
   </section>`;
 }
+/* Fortschritt: nach Trainingseinheiten zusammengefasst, Antippen zeigt die Einheit */
 function progressCard() {
-  const ids = [...new Set(D.workouts.filter(w => w.kind === 'kraft').flatMap(w => (w.sets || []).map(s => s.ex)))].filter(id => DATA.ex[id]);
-  const st = ids.map(id => { const h = exHistory(id); if (!h.length) return null; return {id, first: h[0], last: h[h.length - 1], n: h.length, pct: h[0].rm ? (h[h.length - 1].rm / h[0].rm - 1) * 100 : 0}; }).filter(Boolean).sort((a, b) => b.last.d - a.last.d);
-  if (!st.length) return `<section class="card">${head('Dein Fortschritt', 'trending-up', 'var(--pro)')}<p class="small mute" style="margin:0">Nach deinem ersten Training siehst du hier für jede Übung, wie viel stärker du geworden bist.</p></section>`;
-  const avg = st.reduce((s, x) => s + x.pct, 0) / st.length;
+  const ws = D.workouts.filter(w => w.kind === 'kraft');
+  const ids = [...new Set(ws.flatMap(w => (w.sets || []).map(s => s.ex)))].filter(id => DATA.ex[id]);
+  const st = ids.map(id => { const h = exHistory(id); if (!h.length) return null; return {id, pct: h[0].rm ? (h[h.length - 1].rm / h[0].rm - 1) * 100 : 0, n: h.length}; }).filter(Boolean);
+  if (!ws.length) return `<section class="card">${head('Dein Fortschritt', 'trending-up', 'var(--pro)')}<p class="small mute" style="margin:0">Nach deinem ersten Training siehst du hier jede Trainingseinheit und wie viel stärker du geworden bist.</p></section>`;
+  const multi = st.filter(x => x.n > 1), avg = multi.length ? multi.reduce((s, x) => s + x.pct, 0) / multi.length : null;
+  const list = ws.slice(-(U.wkAll ? 60 : 6)).reverse();
   return `<section class="card">
     ${head('Dein Fortschritt', 'trending-up', 'var(--pro)')}
-    <div class="row" style="gap:6px;align-items:baseline"><span style="font-size:32px;font-weight:900;color:${avg >= 0 ? 'var(--teal)' : 'var(--ora)'}">${avg >= 0 ? '+' : ''}${fmt(avg, 0)} %</span><span class="mute">Kraft im Schnitt seit Beginn</span></div>
-    ${st.slice(0, 8).map(x => `<div class="item" data-prog="${x.id}" role="button" tabindex="0"><div style="flex:1"><b>${esc(DATA.ex[x.id].n)}</b><div class="small mute">${fmt(x.first.w)} → ${fmt(x.last.w)} kg, ${x.n} Trainings</div></div><b style="color:${x.pct >= 0 ? 'var(--teal)' : 'var(--ora)'}">${x.pct >= 0 ? '+' : ''}${fmt(x.pct, 0)} %</b>${ic('chevron-right', 'var(--mute)')}</div>`).join('')}
+    ${avg != null ? `<div class="row" style="gap:6px;align-items:baseline;margin-bottom:6px"><span style="font-size:32px;font-weight:900;color:${avg >= 0 ? 'var(--teal)' : 'var(--ora)'}">${avg >= 0 ? '+' : ''}${fmt(avg, 0)} %</span><span class="mute">Kraft im Schnitt seit Beginn</span></div>` : ''}
+    ${list.map(w => { const n = new Set((w.sets || []).map(x => x.ex)).size, up = wkUps(w); return `<div class="item" data-wk="${w.id}" role="button" tabindex="0">${tile('dumbbell', 'var(--vio)')}<div style="flex:1;min-width:0"><b>${fmtN('Training vom {n}', new Date(w.d).toLocaleDateString(LOC, {weekday: 'short', day: 'numeric', month: 'numeric'}))}</b><div class="small mute">${esc(w.title || 'Krafttraining')}, ${fmtN('{n} Übungen', n)}, ${fmtN('{n} Sätze', (w.sets || []).length)}, ${fmt(w.min || 0, 0)} min</div></div>${up ? `<b style="color:var(--teal);white-space:nowrap">${ic('trending-up', 'var(--teal)')} ${up}</b>` : ''}${ic('chevron-right', 'var(--mute)')}</div>`; }).join('')}
+    ${ws.length > 6 && !U.wkAll ? `<button class="chip preset" style="--c:var(--ind);margin-top:8px" id="wkAll">${fmtN('Alle {n} anzeigen', ws.length)}</button>` : ''}
+    ${st.length ? `<details class="cimore" style="margin-top:10px"><summary>${ic('list')}Fortschritt pro Übung</summary>${st.sort((a, b) => b.pct - a.pct).map(x => `<div class="item" data-prog="${x.id}" role="button" tabindex="0"><div style="flex:1"><b>${esc(DATA.ex[x.id].n)}</b><div class="small mute">${fmtN('{n} Trainings', x.n)}</div></div><b style="color:${x.pct >= 0 ? 'var(--teal)' : 'var(--ora)'}">${x.pct >= 0 ? '+' : ''}${fmt(x.pct, 0)} %</b>${ic('chevron-right', 'var(--mute)')}</div>`).join('')}</details>` : ''}
     <p class="small mute" style="margin-bottom:0">Kraft = geschätztes Maximalgewicht für 1 Wiederholung aus Gewicht und Wiederholungen.</p>
   </section>`;
 }
-function recentCard() {
-  const list = D.workouts.filter(w => w.kind === 'kraft').slice(-8).reverse();
-  if (!list.length) return '';
-  return `<section class="card">${head('Letzte Trainings', 'history', 'var(--ind)')}
-    ${list.map(w => { const vol = (w.sets || []).reduce((s, x) => s + x.w * x.r, 0); return `<div class="item" data-wk="${w.id}" role="button" tabindex="0"><div style="flex:1"><b>${esc(w.title || 'Krafttraining')}</b><div class="small mute">${fdate(w.d)}, ${fmt(w.min || 0, 0)} min, ${(w.sets || []).length} Sätze, ${fmt(vol, 0)} kg bewegt</div></div><b class="num" style="color:var(--ora)">${fmt(burned(w), 0)} kcal</b></div>`; }).join('')}
-  </section>`;
+/* Wie viele Übungen waren in dieser Einheit stärker als beim Mal davor? */
+function wkUps(w) {
+  const by = {}; for (const s of w.sets || []) if (s.w > 0 && s.r > 0) by[s.ex] = Math.max(by[s.ex] || 0, s.r === 1 ? s.w : s.w * (1 + s.r / 30));
+  let n = 0; for (const id in by) { const h = exHistory(id), i = h.findIndex(x => dayKey(x.d) === dayKey(w.d)); if (i > 0 && by[id] > h[i - 1].rm + .01) n++; }
+  return n ? fmtN('{n} stärker', n) : '';
 }
 function runView() {
   const a = age(), max = a ? Math.round(208 - .7 * a) : null, wk = weekStart(Date.now());

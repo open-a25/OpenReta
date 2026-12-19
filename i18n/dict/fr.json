@@ -2422,5 +2422,19 @@
 "Antwort übernehmen": "Reprendre la réponse",
 "Kopier dort die Antwort und tipp dann hier.": "Copie la réponse là-bas, puis touche ici.",
 "{n} entfernt": "{n} retiré",
-"Original-Plan wiederhergestellt": "Programme d'origine restauré"
+"Original-Plan wiederhergestellt": "Programme d'origine restauré",
+"Nach deinem ersten Training siehst du hier jede Trainingseinheit und wie viel stärker du geworden bist.": "Après ta première séance, tu verras ici chaque séance et combien tu es devenu plus fort.",
+"Training vom {n}": "Séance du {n}",
+"Fortschritt pro Übung": "Progrès par exercice",
+"stärker als beim letzten Mal": "plus fort que la dernière fois",
+"% zum letzten Mal": "% par rapport à la dernière fois",
+"Wie beim letzten Mal": "Comme la dernière fois",
+"Plan gespeichert. {n} Übungen passen nicht zu deiner Ausrüstung und werden ausgelassen.": "Programme enregistré. {n} exercices ne correspondent pas à ton matériel et seront ignorés.",
+"Als aktuellen Trainingsplan gespeichert": "Enregistré comme programme actuel",
+"Als aktuellen Trainingsplan speichern": "Enregistrer comme programme actuel",
+"Übungen und Satzzahl dieser Einheit werden dein Plan für diesen Trainingstag und als Nächstes dran sein.": "Les exercices et le nombre de séries de cette séance deviennent ton programme pour ce jour et seront les prochains.",
+"{n} stärker": "{n} plus fort",
+"{n} Übungen": "{n} exercices",
+"{n} Sätze": "{n} séries",
+"Erstes Mal": "Première fois"
 }

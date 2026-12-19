@@ -177,6 +177,7 @@ document.addEventListener('click', e => {
     case 'actPaste': return pasteSheet('sport');
     case 'startW': return startSession(D.train.dayIndex);
     case 'addEx': return addExSheet();
+    case 'wkAll': U.wkAll = true; return render();
     case 'knownBtn': case 'knownBtn2': return knownSheet();
     case 'gymBtn': return gymSheet();
     case 'startC': return startSession(0, customPlan());

@@ -1780,6 +1780,9 @@ function settingsSheet() {
     <button class="btn ghost" style="--c:var(--pro);margin-bottom:10px" id="wipe">${ic('trash-2')}Borrar todos los datos</button>
     <div class="section-title">Personas</div>
     <button class="btn ghost" style="--c:var(--ind);margin-bottom:10px" id="openPeople">${ic('users')}${multiP() ? fmtN("Personas ({n})", D.people.length) : "Añadir otra persona"}</button>
+    <div class="section-title">Apoyar</div>
+    <div class="card" style="padding:14px;margin-bottom:10px"><p class="small mute" style="margin:0 0 10px">OpenReta es gratis, sin anuncios ni suscripción. Si la app te ayuda, puedes apoyar su desarrollo con una pequeña donación. Es voluntario, la app sigue igual para todos.</p>
+    <button class="btn" style="--c:var(--pro)" id="openKofi">${ic('heart')}Apoyar el desarrollo en Ko-fi</button></div>
     <button class="btn ghost" style="--c:var(--mute);margin-bottom:18px" id="openAbout">${ic('info')}Sobre OpenReta, privacidad, licencias</button>
     <p class="small mute">Los datos solo están en la app. Si la desinstalas, se pierden, así que haz copias de vez en cuando (p. ej. en ${IOS ? 'iCloud Drive' : 'Google Drive'}).</p>`,
   onSave: v => {
@@ -1797,6 +1800,7 @@ function settingsSheet() {
     if (b.id === 'hcSync') { b.disabled = true; const r = await hcSyncAll(); toast(r.ok ? `A ${HCN} transferido (${r.msg} entradas)` : `${HCN}: ` + r.msg); await hcPull(true); b.disabled = false; }
     if (b.id === 'hcOff') { D.settings.health = false; save(); $('#hcBox').innerHTML = hcBoxHtml(); icons(); }
   });
+  $('#openKofi').onclick = () => Native.url('https://ko-fi.com/A5X32CL8GO');
   $('#wipe').onclick = () => confirmSheet("¿Borrar todos los datos? No se puede deshacer.", "Borrar todo", () => { for (const p of fullData().photos || []) Photos.del(p.id); Native.cancel(1); Native.cancel(2); for (let n = 0; n < 8; n++) Native.cancel(40 + n); D = defaults(); splitPersons(); reminderKey = ''; commit(); onboarding(); });
   const og = $('#openGuide'); if (og) og.onclick = () => guideSheet();
   const oa = $('#openApi'); if (oa) oa.onclick = () => apiSheet();
@@ -2141,12 +2145,12 @@ function stopCamera() {
   if (U.scanTimer) { clearInterval(U.scanTimer); U.scanTimer = null; }
   if (U.stream) { U.stream.getTracks().forEach(t => t.stop()); U.stream = null; }
 }
-function shrink(src, maxSide = 1024) {
+function shrink(src, maxSide = 800) {
   const w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height;
   const k = Math.min(1, maxSide / Math.max(w, h)), cv = document.createElement('canvas');
   cv.width = Math.round(w * k); cv.height = Math.round(h * k);
   cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
-  return cv.toDataURL('image/jpeg', .82);
+  return cv.toDataURL('image/jpeg', .8);
 }
 const aiReady = () => AI.ready();
 function photoSheet() {
@@ -2186,6 +2190,7 @@ function noKeySheet(ctx) {
 }
 async function analyze(text, image) {
   sheet(`<h2 class="sh">${image ? "Analizando foto" : "Analizando"}</h2>${image ? `<img src="${image}" alt="" style="width:100%;border-radius:16px;max-height:240px;object-fit:cover">` : ''}<div class="spinner" role="status" aria-label="Cargando"></div><p class="mute" style="text-align:center">Un momento …</p>`);
+  aiTick();
   const prompt = `Estimas valores nutricionales para una app de nutrición. ${image ? "Mira la foto de la comida." : ''}${text ? ` Datos del usuario: ${text}` : ''}
 Responde solo con JSON, sin más texto, en este formato: {"items":[{"name":"Pechuga de pollo a la plancha","grams":150,"kcal":250,"protein":46,"carbs":0,"fat":7}],"hint":"nota breve en español, p. ej. qué tan segura es la estimación"} Una entrada por componente reconocible, nombres en español, valores para la porción mostrada o descrita. Si no se ve nada comestible, devuelve una lista vacía y explícalo en el hint.`;
   if (WEB && Cloud.sample) {
@@ -3376,8 +3381,27 @@ const AI_MODELS = {gemini: 'geminiModel', openai: 'openaiModel', anthropic: 'mod
 /* Für Essens- und Sportschätzungen reicht ein schnelles Modell. Das spart viele Sekunden pro Foto. */
 const AI_DEFAULT = {gemini: GEMINI_FREE[0], openai: OPENAI_DEFAULT, anthropic: 'claude-haiku-5-5'};
 /* Schnellmodus: lange Denkphasen der Modelle abschalten. Lehnt ein Modell die Einstellung ab, wird ohne sie wiederholt und das gemerkt. */
-const AI_FAST = {off: {}};
-const fastErr = (st, t) => st === 400 && /thinking|reasoning|effort|budget|level|unknown name|invalid/i.test(String(t || ''));
+/* Schnellste Denkstufe je Modell: von der schnellsten an probieren, was das Modell ablehnt, wird für dieses Gerät gemerkt */
+const AI_FAST = (() => { try { return JSON.parse(localStorage.getItem('openreta.aifast') || '{}') || {}; } catch (e) { return {}; } })();
+const fastKeep = () => { try { localStorage.setItem('openreta.aifast', JSON.stringify(AI_FAST)); } catch (e) {} };
+const gemLevels = m => /2\.5/.test(m) ? [{thinkingBudget: 0}, null] : /flash/.test(m) ? (/3\.[7-9]-flash(?!-lite)/.test(m) ? [{thinkingLevel: 'low'}, null] : [{thinkingLevel: 'minimal'}, {thinkingLevel: 'low'}, null]) : [{thinkingLevel: 'low'}, null];
+const oaiLevels = () => [{effort: 'none'}, {effort: 'minimal'}, {effort: 'low'}, null];
+/* Sekunden unter dem Ladekreis, damit man sieht, dass noch etwas passiert */
+function aiTick() {
+  const el = $('.sheet .spinner + p'); if (!el) return;
+  const t0 = Date.now(), base = el.textContent;
+  const iv = setInterval(() => { if (!el.isConnected) return clearInterval(iv); const s = Math.round((Date.now() - t0) / 1000); el.textContent = s < 3 ? base : `${base} ${s} s`; }, 1000);
+}
+/* Probiert die Stufen der Reihe nach, bis eine angenommen wird */
+async function aiTry(key, levels, send) {
+  let i = Math.min(AI_FAST[key] || 0, levels.length - 1), res, data;
+  for (;;) {
+    res = await send(levels[i]); data = await res.json().catch(() => ({}));
+    if (i < levels.length - 1 && fastErr(res.status, data?.error?.message)) { i++; AI_FAST[key] = i; fastKeep(); continue; }
+    return {res, data};
+  }
+}
+const fastErr = (st, t) => st === 400 && !/api.?key|credit|billing/i.test(String(t || '')) && /thinking|reasoning|effort|budget|level|unknown name|invalid/i.test(String(t || ''));
 const AI = {
   prov: () => AI_PROVS.includes(D.settings.aiProvider) ? D.settings.aiProvider : 'anthropic',
   key: (p = AI.prov()) => D.settings[AI_KEYS[p]] || '',
@@ -3416,10 +3440,7 @@ async function aiText(prompt, image, maxTokens = 1200, o = {}) {
     const cfg = {maxOutputTokens: Math.max(maxTokens * 3, 2048)};
     if (o.json) cfg.responseMimeType = 'application/json';
     const send = c => xfetch(`${GEMINI_URL}models/${encodeURIComponent(model)}:generateContent`, {method: 'POST', headers: {'content-type': 'application/json', 'x-goog-api-key': key}, body: JSON.stringify({contents: [{role: 'user', parts}], generationConfig: c})});
-    const fast = !AI_FAST.off['g:' + model] && /flash/.test(model);
-    let res = await send(fast ? {...cfg, thinkingConfig: /2\.5/.test(model) ? {thinkingBudget: 0} : {thinkingLevel: 'low'}} : cfg);
-    let data = await res.json().catch(() => ({}));
-    if (fast && fastErr(res.status, data?.error?.message)) { AI_FAST.off['g:' + model] = 1; res = await send(cfg); data = await res.json().catch(() => ({})); }
+    const {res, data} = await aiTry('g:' + model, gemLevels(model), lv => send(lv ? {...cfg, thinkingConfig: lv} : cfg));
     if (!res.ok) throw aiError(res.status, data?.error?.message, 'gemini');
     const c = data.candidates?.[0], out = (c?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
     if (!out && (data.promptFeedback?.blockReason || /SAFETY|PROHIBITED/.test(c?.finishReason || ''))) throw new Error("Gemini ha rechazado la petición. Prueba a formularla de otra manera.");
@@ -3430,10 +3451,7 @@ async function aiText(prompt, image, maxTokens = 1200, o = {}) {
     if (image) content.unshift({type: 'input_image', image_url: image});
     const m = o.model || AI.model('openai'), body = {model: m, max_output_tokens: Math.max(maxTokens * 3, 2048), input: [{role: 'user', content}]};
     const send = b => xfetch('https://api.openai.com/v1/responses', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + key}, body: JSON.stringify(b)});
-    const fast = !AI_FAST.off['o:' + m];
-    let res = await send(fast ? {...body, reasoning: {effort: 'low'}} : body);
-    let data = await res.json().catch(() => ({}));
-    if (fast && fastErr(res.status, data?.error?.message)) { AI_FAST.off['o:' + m] = 1; res = await send(body); data = await res.json().catch(() => ({})); }
+    const {res, data} = await aiTry('o:' + m, oaiLevels(), lv => send(lv ? {...body, reasoning: lv} : body));
     if (!res.ok) throw aiError(res.status, data?.error?.message || data?.error?.code, 'openai');
     if (data.output_text) return data.output_text;
     return (data.output || []).filter(x => x.type === 'message').flatMap(x => x.content || []).filter(c => c.type === 'output_text' && c.text).map(c => c.text).join('');
@@ -3475,6 +3493,7 @@ async function aiJSON(prompt) {
 }
 async function actAnalyze(text) {
   sheet(`<h2 class="sh">Analizando</h2><div class="spinner" role="status" aria-label="Cargando"></div><p class="mute" style="text-align:center">Un momento …</p>`);
+  aiTick();
   const p = D.profile || {}, kg = weightAt(Date.now());
   const prompt = `Estimas el gasto calórico para una app de fitness. Persona: ${p.sex === 'w' ? "mujer" : "hombre"}${age() ? `, ${age()} años` : ''}, ${fmt(kg, 1)} kg${p.height ? `, ${p.height} cm` : ''}. Datos del usuario: ${text}
 Responde solo con JSON, sin más texto, en este formato: {"items":[{"name":"Entrenamiento EMS","minutes":20,"kcal":150}],"hint":"nota breve en español, p. ej. qué tan segura es la estimación"} Las kcal son las calorías quemadas activamente sin el metabolismo basal durante la duración indicada. Una entrada por actividad, nombres en español. Si falta la duración, supón una habitual y dilo en el hint.`;
@@ -4540,7 +4559,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.26';
+const APP_VERSION = '1.27';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Versión ${APP_VERSION}. Gratis, sin anuncios, de usuarios para usuarios.</p>

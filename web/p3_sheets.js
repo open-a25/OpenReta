@@ -155,6 +155,9 @@ function settingsSheet() {
     <button class="btn ghost" style="--c:var(--pro);margin-bottom:10px" id="wipe">${ic('trash-2')}Alle Daten löschen</button>
     <div class="section-title">Personen</div>
     <button class="btn ghost" style="--c:var(--ind);margin-bottom:10px" id="openPeople">${ic('users')}${multiP() ? fmtN('Personen ({n})', D.people.length) : 'Weitere Person hinzufügen'}</button>
+    <div class="section-title">Unterstützen</div>
+    <div class="card" style="padding:14px;margin-bottom:10px"><p class="small mute" style="margin:0 0 10px">OpenReta ist kostenlos, ohne Werbung und ohne Abo. Wenn dir die App hilft, kannst du die Entwicklung mit einer kleinen Spende unterstützen. Freiwillig, die App bleibt für alle gleich.</p>
+    <button class="btn" style="--c:var(--pro)" id="openKofi">${ic('heart')}Entwicklung auf Ko-fi unterstützen</button></div>
     <button class="btn ghost" style="--c:var(--mute);margin-bottom:18px" id="openAbout">${ic('info')}Über OpenReta, Datenschutz, Lizenzen</button>
     <p class="small mute">Daten liegen nur in der App. Beim Deinstallieren sind sie weg, also ab und zu sichern (z. B. in ${IOS ? 'iCloud Drive' : 'Google Drive'}).</p>`,
   onSave: v => {
@@ -172,6 +175,7 @@ function settingsSheet() {
     if (b.id === 'hcSync') { b.disabled = true; const r = await hcSyncAll(); toast(r.ok ? `Nach ${HCN} übertragen (${r.msg} Einträge)` : `${HCN}: ` + r.msg); await hcPull(true); b.disabled = false; }
     if (b.id === 'hcOff') { D.settings.health = false; save(); $('#hcBox').innerHTML = hcBoxHtml(); icons(); }
   });
+  $('#openKofi').onclick = () => Native.url('https://ko-fi.com/A5X32CL8GO');
   $('#wipe').onclick = () => confirmSheet('Alle Daten löschen? Das kann nicht rückgängig gemacht werden.', 'Alles löschen', () => { for (const p of fullData().photos || []) Photos.del(p.id); Native.cancel(1); Native.cancel(2); for (let n = 0; n < 8; n++) Native.cancel(40 + n); D = defaults(); splitPersons(); reminderKey = ''; commit(); onboarding(); });
   const og = $('#openGuide'); if (og) og.onclick = () => guideSheet();
   const oa = $('#openApi'); if (oa) oa.onclick = () => apiSheet();
@@ -516,12 +520,12 @@ function stopCamera() {
   if (U.scanTimer) { clearInterval(U.scanTimer); U.scanTimer = null; }
   if (U.stream) { U.stream.getTracks().forEach(t => t.stop()); U.stream = null; }
 }
-function shrink(src, maxSide = 1024) {
+function shrink(src, maxSide = 800) {
   const w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height;
   const k = Math.min(1, maxSide / Math.max(w, h)), cv = document.createElement('canvas');
   cv.width = Math.round(w * k); cv.height = Math.round(h * k);
   cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
-  return cv.toDataURL('image/jpeg', .82);
+  return cv.toDataURL('image/jpeg', .8);
 }
 const aiReady = () => AI.ready();
 function photoSheet() {
@@ -561,6 +565,7 @@ function noKeySheet(ctx) {
 }
 async function analyze(text, image) {
   sheet(`<h2 class="sh">${image ? 'Foto wird ausgewertet' : 'Wird ausgewertet'}</h2>${image ? `<img src="${image}" alt="" style="width:100%;border-radius:16px;max-height:240px;object-fit:cover">` : ''}<div class="spinner" role="status" aria-label="Lädt"></div><p class="mute" style="text-align:center">Einen Moment …</p>`);
+  aiTick();
   const prompt = `Du schätzt Nährwerte für eine Ernährungs-App. ${image ? 'Schau dir das Foto der Mahlzeit an.' : ''}${text ? ` Angaben des Nutzers: ${text}` : ''}
 Antworte nur mit JSON, ohne weiteren Text, in diesem Format:
 {"items":[{"name":"Hähnchenbrust gebraten","grams":150,"kcal":250,"protein":46,"carbs":0,"fat":7}],"hint":"kurzer Hinweis auf Deutsch, z. B. wie sicher die Schätzung ist"}

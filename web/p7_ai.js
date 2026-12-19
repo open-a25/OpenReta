@@ -226,11 +226,44 @@ const askPrompt = (ctx, what) => aiPrompt() + '\n\n' + (what
   : (ctx === 'sport' ? 'Ich schreibe dir gleich, was ich gemacht habe.' : 'Ich schicke dir gleich ein Foto oder schreibe, was ich gegessen habe.'));
 const looksLikeAnswer = t => !!t && /RETA|kcal|kalorien|calor/i.test(t) && !(U.aiPend && (t === U.aiPend.prompt || t.includes(U.aiPend.prompt.slice(0, 60))));
 /* Kommt man aus der KI-App zurück, schaut die App einmal kurz in die Zwischenablage */
+/* Offene KI-Frage auch über einen Neustart merken: das iPhone lädt eine Homescreen-App beim Zurückkommen oft neu */
+function aiPendSet(p) {
+  U.aiPend = p;
+  try { if (p) localStorage.setItem('openreta.aipend', JSON.stringify({ctx: p.ctx, t: p.t, prompt: p.prompt})); else localStorage.removeItem('openreta.aipend'); } catch (e) {}
+}
+try { const p = JSON.parse(localStorage.getItem('openreta.aipend') || 'null'); if (p && Date.now() - p.t < 30 * 60e3) U.aiPend = p; else localStorage.removeItem('openreta.aipend'); } catch (e) {}
+/* Zurück aus der KI-App: Ohne automatisches Auslesen (iPhone, Web) direkt den Schritt „Antwort einfügen“ zeigen */
+function aiBack() {
+  const p = U.aiPend; if (!p || Date.now() - p.t > 30 * 60e3 || (IS_APP && !IOS && AndroidApp.clipRead)) return;
+  if (Date.now() - p.t < 1500) return;
+  const b = $('#pClip');
+  if (b) { b.scrollIntoView({block: 'center', behavior: 'smooth'}); b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); return; }
+  if (sheetOpen()) return;
+  const sport = p.ctx === 'sport';
+  sheet(`<h2 class="sh">${ic('sparkles')} Antwort übernehmen</h2>
+    <p class="mute" style="margin-top:-6px">${sport ? 'Du hast die KI nach deinem Sport gefragt.' : 'Du hast die KI nach deinem Essen gefragt.'} Kopier dort die Antwort und tipp dann hier.</p>
+    <button class="btn" style="--c:var(--vio)" id="pClip">${ic('clipboard-paste')}Antwort einfügen</button>
+    <details class="cimore"><summary>${ic('pencil')}Von Hand einfügen</summary>
+      <textarea id="pText" placeholder="Hier die Antwort der KI einfügen (lange tippen, Einfügen)" style="min-height:110px"></textarea>
+      <button class="btn" style="--c:var(--vio);margin-top:8px" id="pGo">${ic('wand-sparkles')}Werte übernehmen</button>
+    </details>
+    <button class="btn ghost" style="margin-top:10px" id="pCancel">Abbrechen</button>`);
+  $('#pClip').onclick = async () => {
+    const t = await Clip.read();
+    if (looksLikeAnswer(t)) { aiPendSet(null); importText(t, p.ctx); }
+    else if (t && t.includes(p.prompt.slice(0, 60))) toast('In der Zwischenablage ist noch die Frage. Kopier erst die Antwort der KI.');
+    else { toast('Keine Antwort in der Zwischenablage. Füg den Text von Hand ein.'); const d = $('#pText')?.closest('details'); if (d) d.open = true; }
+  };
+  $('#pGo').onclick = () => { const t = $('#pText').value.trim(); if (!t) { toast('Bitte zuerst die Antwort einfügen.'); return; } aiPendSet(null); importText(t, p.ctx); };
+  $('#pCancel').onclick = () => { aiPendSet(null); closeSheet(); };
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && U.aiPend) setTimeout(aiBack, 450); });
+setTimeout(() => { if (U.aiPend) aiBack(); }, 1500);
 function aiCatch() {
   const p = U.aiPend; if (!p || Date.now() - p.t > 30 * 60e3 || !(IS_APP && !IOS && AndroidApp.clipRead)) return;
   let t = null; try { t = AndroidApp.clipRead(); } catch (e) {}
   if (!looksLikeAnswer(t) || t === p.seen) return;
-  p.seen = t; U.aiPend = null; Native.vibrate(30); importText(t, p.ctx);
+  p.seen = t; aiPendSet(null); Native.vibrate(30); importText(t, p.ctx);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && U.aiPend) [350, 1000, 2200].forEach(ms => setTimeout(aiCatch, ms)); });
 window.addEventListener('focus', () => { if (U.aiPend) setTimeout(aiCatch, 200); });
@@ -262,18 +295,18 @@ function pasteSheet(ctx) {
     </details>`);
   document.querySelectorAll('[data-aiapp]').forEach(b => b.onclick = async () => {
     const a = AIAPPS.find(x => x[0] === b.dataset.aiapp), q = askPrompt(ctx, ($('#aiWhat').value || '').trim());
-    U.aiPend = {ctx, t: Date.now(), prompt: q};
+    aiPendSet({ctx, t: Date.now(), prompt: q});
     await Clip.write(q);
     Native.url(a[0] === 'gemini' ? a[2] : a[2] + encodeURIComponent(q));
     toast(a[0] === 'gemini' ? 'Frage kopiert. In Gemini einfügen und abschicken.' : 'Frage ist auch kopiert, falls sie nicht schon drinsteht.');
   });
   $('#pClip').onclick = async () => {
     const t = await Clip.read();
-    if (looksLikeAnswer(t)) { U.aiPend = null; importText(t, ctx); }
+    if (looksLikeAnswer(t)) { aiPendSet(null); importText(t, ctx); }
     else if (t && U.aiPend && t.includes(U.aiPend.prompt.slice(0, 60))) toast('In der Zwischenablage ist noch die Frage. Kopier erst die Antwort der KI.');
     else { toast('Keine Antwort in der Zwischenablage. Füg den Text von Hand ein.'); const d = $('#pText')?.closest('details'); if (d) d.open = true; }
   };
-  $('#pGo').onclick = () => { const t = $('#pText').value.trim(); if (!t) { toast('Bitte zuerst die Antwort einfügen.'); return; } U.aiPend = null; importText(t, ctx); };
+  $('#pGo').onclick = () => { const t = $('#pText').value.trim(); if (!t) { toast('Bitte zuerst die Antwort einfügen.'); return; } aiPendSet(null); importText(t, ctx); };
   $('#pPrompt').onclick = async () => toast(await Clip.write(aiPrompt()) ? 'Anleitung kopiert. Füg sie bei der KI ein.' : 'Kopieren ging nicht.');
   if (auto && !U.aiPend) { try { const t = AndroidApp.clipRead(); if (t && /RETA/.test(t)) { const ta = $('#pText'); ta.value = t; ta.closest('details').open = true; } } catch (e) {} }
 }

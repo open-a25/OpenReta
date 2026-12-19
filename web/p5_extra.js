@@ -299,6 +299,8 @@ function fineCard() {
   return `<section class="card">${head('Feineinstellungen', 'settings-2', 'var(--ind)')}
     ${opt('warmup', [[1, 'Anzeigen'], [0, 'Aus']], 'Aufwärmsätze vor großen Übungen')}
     ${opt('rir', [[1, 'Eintragen'], [0, 'Aus']], 'Wiederholungen übrig (Reserve) pro Satz')}
+    ${opt('restMul', [[1, 'Normal'], [1.5, 'Länger'], [2, 'Mit Partner']], 'Pause zwischen den Sätzen')}
+    <p class="small mute" style="margin:-6px 0 12px">${fmtN('Große Übungen: {n}', restLabel(120))}, ${fmtN('kleine Übungen: {n}', restLabel(75))}. Mit Partner wechselt ihr euch ab, deshalb doppelt so lang.</p>
     ${opt('deloadEvery', [[6, 'Alle 6 Wo.'], [8, 'Alle 8 Wo.'], [0, 'Aus']], 'Leichtere Woche zur Erholung')}
     <p class="small mute" style="margin:0">Reserve heißt: wie viele saubere Wiederholungen wären noch gegangen? Für Muskelaufbau sind 0 bis 3 gut. Die App steigert das Gewicht schneller, wenn du oft viel Reserve hast.</p>
     ${st.every && !st.on ? `<div class="row between" style="margin-top:10px"><span class="small mute">${next === 0 ? 'Nächste Woche ist eine leichtere Woche dran.' : `Leichtere Woche in etwa ${next} ${next === 1 ? 'Woche' : 'Wochen'}.`}</span><button class="chip preset" style="--c:var(--teal)" id="deloadNow">Jetzt einlegen</button></div>` : ''}

@@ -778,8 +778,20 @@ function swapSheet(ei) {
     closeSheet(); commit();
   });
 }
+/* Im Training eine Übung dazunehmen, nach Muskel sortiert */
+function addExSheet() {
+  const s = D.session; if (!s) return;
+  const have = new Set(s.ex.map(e => e.id)), groups = MUSCLES.map(([k, n]) => [n, Object.keys(MM).filter(id => avail(id) && !have.has(id) && primaryOf(id)[0] === k)]).filter(g => g[1].length);
+  sheet(`<h2 class="sh">Übung hinzufügen</h2>
+    ${groups.map(([n, ids]) => `<div class="section-title">${esc(n)}</div><div class="list">${ids.map(id => `<button class="row" data-addex="${id}" style="width:100%;text-align:left;background:none;border:0;padding:6px 0;gap:10px;align-items:center;color:inherit;font:inherit">${figCanvas(id, 40)}<div style="flex:1"><b style="font-size:14px">${esc(DATA.ex[id].n)}</b><div class="small mute">${esc(DATA.ex[id].eq)}</div></div>${ic('plus')}</button>`).join('')}</div>`).join('')}
+    <button class="btn ghost" style="margin-top:12px" data-close>Abbrechen</button>`);
+  document.querySelectorAll('[data-addex]').forEach(b => b.onclick = () => { s.ex.push(makeSessionEx(b.dataset.addex, 3)); closeSheet(); commit(); toast(fmtN('{n} hinzugefügt', DATA.ex[b.dataset.addex].n)); setTimeout(() => { const sc = $('#screen'); if (sc) sc.scrollTop = sc.scrollHeight; }, 350); });
+}
 function finishWorkout() {
   const s = D.session, sets = [];
+  /* Wurde der Ablauf geändert? Dann am Ende anbieten, ihn für nächstes Mal zu speichern */
+  const now = s.ex.map(e => ({id: e.id, sets: e.sets.length})), changed = s.modKey && s.base && JSON.stringify(now) !== JSON.stringify(s.base);
+  U.modPend = changed ? {key: s.modKey, ex: now} : null;
   s.ex.forEach(e => e.sets.forEach((x, i) => { if (x.done) sets.push({ex: e.id, i, w: x.w || 0, r: x.r || 0, rir: x.rir === '' || x.rir == null ? undefined : +x.rir}); }));
   if (s.deload) { D.train.deloadWeek = weekStart(Date.now()); D.train.deloadDone = weekStart(Date.now()) + 7 * DAY; D.train.deloadUntil = 0; }
   const min = Math.max(1, Math.round((Date.now() - s.start) / 60000)), vol = sets.reduce((m, x) => m + x.w * x.r, 0);
@@ -795,7 +807,9 @@ function finishWorkout() {
     <h2>Stark gemacht!</h2><p class="mute" style="margin-top:-6px">${esc(s.title)} abgeschlossen</p>
     <div class="two" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0">${[[min, 'Minuten', 'var(--ind)'], [sets.length, 'Sätze', 'var(--teal)'], [fmt(burned(wk), 0), 'kcal verbrannt', 'var(--ora)']].map(x => `<div class="card" style="margin:0;padding:10px"><b style="font-size:20px;color:${x[2]}">${x[0]}</b><div class="small mute">${x[1]}</div></div>`).join('')}</div>
     ${records.length ? `<div class="card" style="text-align:left">${head('Neue Bestwerte', 'trophy', '#e2a400')}${records.map(id => `<div class="small" style="font-weight:800">${esc(DATA.ex[id].n)}</div>`).join('')}</div>` : ''}
+    ${U.modPend ? `<div class="card" style="text-align:left">${head('Training angepasst', 'pencil', 'var(--ind)')}<p class="small mute" style="margin:0 0 10px">Du hast Übungen oder Sätze geändert. Soll der Plan beim nächsten Mal so aussehen?</p><button class="btn" style="--c:var(--ind)" id="modSave">${ic('save')}Für nächstes Mal speichern</button></div>` : ''}
     <button class="btn" data-close style="--c:var(--teal)">Weiter</button></div>`);
+  const ms = $('#modSave'); if (ms) ms.onclick = () => { const p = U.modPend; if (!p) return; D.train.mods = {...(D.train.mods || {}), [p.key]: p.ex}; U.modPend = null; commit(); ms.disabled = true; ms.innerHTML = ic('check') + 'Gespeichert'; toast('Plan gespeichert'); };
   confetti();
 }
 function workoutSheet(w) {

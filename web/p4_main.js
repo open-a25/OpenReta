@@ -46,11 +46,17 @@ function tabBar() {
 }
 const REDUCED = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
 function restBar() {
-  const old = $('#restbar'); if (old) old.remove();
+  const old = $('#restbar');
+  /* Balken nicht bei jedem Neuzeichnen ersetzen, sonst geht ein Tipp verloren, der gerade läuft (z. B. wenn ein Eingabefeld beim Tippen den Fokus verliert) */
+  if (old && D.session?.rest) { tick(); return; }
+  if (old) old.remove();
   if (!D.session?.rest) return;
   const div = document.createElement('div');
   div.className = 'rest'; div.id = 'restbar';
   div.innerHTML = `<span class="ico" style="background:var(--ind)">${ic('timer')}</span><div style="flex:1"><div class="small mute" id="restLabel">Pause</div><div class="t" id="restT">0:00</div></div><button style="background:var(--soft)" id="rest30">+30 s</button><button style="background:var(--ind);color:#fff" id="restSkip">Weiter</button>`;
+  /* Eigene Handler direkt am Balken: auf dem iPhone kam der Tipp über die Seite nicht immer an */
+  const act = (e, id) => { e.preventDefault(); e.stopPropagation(); if (!D.session) return; if (id === 'rest30') { setRest(Math.max(D.session.rest || 0, Date.now()) + 30000); tick(); toast('+30 s'); } else { setRest(null); const o = $('#restbar'); if (o) o.remove(); } };
+  for (const id of ['rest30', 'restSkip']) { const b = div.querySelector('#' + id); b.addEventListener('click', e => act(e, id)); }
   document.body.appendChild(div);
   tick();
 }
@@ -73,7 +79,7 @@ function tick() {
 document.addEventListener('click', e => { if (e.target.closest('[data-histall]')) { U.histAll = true; render(); } });
 document.addEventListener('click', e => {
   if (e.target.closest('#overlay')) return;
-  const el = e.target.closest('[data-opt],[data-eqt],[data-pick],[data-preset],[data-tab],[data-sub],[data-ex],[data-day],[data-metric],[data-vial],[data-water],[data-ck],[data-badge],[data-add],[data-injedit],[data-wedit],[data-fedit],[data-fday],[data-swap],[data-addset],[data-delset],[data-prog],[data-wk],[data-run],[data-posegal],[data-outedit],[data-skipedit],[data-runper],[data-busy],[data-unskip],[data-vsel],[data-act],[data-aedit],[data-cicard],[data-pmonth],button[id]');
+  const el = e.target.closest('[data-opt],[data-eqt],[data-rmex],[data-modreset],[data-pick],[data-preset],[data-tab],[data-sub],[data-ex],[data-day],[data-metric],[data-vial],[data-water],[data-ck],[data-badge],[data-add],[data-injedit],[data-wedit],[data-fedit],[data-fday],[data-swap],[data-addset],[data-delset],[data-prog],[data-wk],[data-run],[data-posegal],[data-outedit],[data-skipedit],[data-runper],[data-busy],[data-unskip],[data-vsel],[data-act],[data-aedit],[data-cicard],[data-pmonth],button[id]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) {
@@ -119,6 +125,8 @@ document.addEventListener('click', e => {
   if (d.run) { const w = D.workouts.find(x => x.id === d.run); if (w) runSheet(w); return; }
   if (d.swap) { swapSheet(+d.swap); return; }
   if (d.busy) { busySheet(+d.busy); return; }
+  if (d.rmex) { const s = D.session, i = +d.rmex; if (s && s.ex[i] && !s.ex[i].sets.some(x => x.done)) { const n = DATA.ex[s.ex[i].id].n; s.ex.splice(i, 1); commit(); toast(fmtN('{n} entfernt', n)); } return; }
+  if (d.modreset) { if (D.train.mods) delete D.train.mods[d.modreset]; commit(); toast('Original-Plan wiederhergestellt'); return; }
   if (d.unskip) { D.session.ex[+d.unskip].skipped = false; commit(); return; }
   if (d.posegal) { poseGallery(d.posegal); return; }
   if (d.vsel) { U.vialSel = d.vsel; render(); return; }
@@ -130,7 +138,7 @@ document.addEventListener('click', e => {
   if (d.ck) {
     const [ei, si] = d.ck.split('-').map(Number), st = D.session.ex[ei].sets[si];
     st.done = !st.done;
-    if (st.done) { Native.vibrate(30); setRest(Date.now() + plannedFor(D.session.ex[ei].id).rest * 1000); bumpUp(ei, si); }
+    if (st.done) { Native.vibrate(30); setRest(Date.now() + restSec(D.session.ex[ei].id) * 1000); bumpUp(ei, si); }
     commit(); return;
   }
   if (d.add) {
@@ -168,6 +176,7 @@ document.addEventListener('click', e => {
     case 'guideInj': return stepSheet(0);
     case 'actPaste': return pasteSheet('sport');
     case 'startW': return startSession(D.train.dayIndex);
+    case 'addEx': return addExSheet();
     case 'knownBtn': case 'knownBtn2': return knownSheet();
     case 'gymBtn': return gymSheet();
     case 'startC': return startSession(0, customPlan());
@@ -185,8 +194,8 @@ document.addEventListener('click', e => {
       $('#finAll').onclick = () => { s.ex.forEach(e => { if (!e.skipped) e.sets.forEach(x => x.done = true); }); closeSheet(); finishWorkout(); };
       return;
     }
-    case 'rest30': D.session.rest += 30000; D.session.restBuzz = false; setRest(D.session.rest); return tick();
-    case 'restSkip': setRest(null); return restBar();
+    case 'rest30': return;
+    case 'restSkip': return;
   }
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });

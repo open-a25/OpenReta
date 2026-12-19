@@ -245,6 +245,7 @@ function train() {
     <div style="font-size:26px;font-weight:900;line-height:1.1">${day.t}</div>
     <div class="mute" style="margin-bottom:10px">${day.f}, etwa ${day.min} min</div>
     <div class="chips" style="margin-bottom:6px">${chip(`${day.ex.length} Übungen`, 'list', 'var(--vio)')}${chip(`${sets} Sätze`, 'layers', 'var(--teal)')}${chip(WARMUP + ' min aufwärmen', 'flame', 'var(--ora)')}</div>
+    ${day.mod ? `<div class="row between" style="margin-bottom:8px;gap:8px">${chip('Von dir angepasst', 'pencil', 'var(--ind)')}<button class="chip preset" style="--c:var(--mute)" data-modreset="${day.mod}">${ic('rotate-ccw')}Original</button></div>` : ''}
     ${(() => { const b = blockRir(); return b ? `<div class="gbox" style="--c:var(--ind);margin-bottom:8px">${ic('trending-up')}<span>${fmtN('Woche {n}', `${b.n} / ${b.m}`)}: ${fmtN('Ziel {n} Wdh. Reserve im letzten Satz.', b.rir)} ${b.rir === 3 ? 'Ruhig einsteigen.' : b.rir === 2 ? 'Jetzt etwas härter.' : 'Härteste Woche vor der leichteren Woche.'}</span></div>` : ''; })()}
     ${(() => { const miss = day.ex.filter(e => !DATA.ex[e.id].bw && !lastSets(e.id).length && !D.train.known?.[e.id]).length; return miss ? `<button class="gbox" style="--c:var(--pro);margin-bottom:8px;width:100%;text-align:left;border:0;cursor:pointer" id="knownBtn2">${ic('weight')}<span>${fmtN('Bei {n} Übungen fehlt dein Gewicht. Trag ein, was du schon schaffst, dann passen die Gewichte ab dem ersten Training.', miss)}</span></button>` : ''; })()}
     <div class="list">${day.ex.map(e => exRow(e.id, e.sets)).join('')}</div>
@@ -410,7 +411,7 @@ function sessionView() {
   <div class="small mute" style="margin-top:10px">${ic('flame', 'var(--ora)')} Erst ${WARMUP} min locker aufwärmen und vor schweren Übungen einen leichten Satz.</div></section>
   ${s.ex.map((e, ei) => { const ex = DATA.ex[e.id], pl = plannedFor(e.id, e.sets.length); if (e.skipped) return `<section class="card skipped"><div class="row" style="align-items:center;gap:10px">${tile('skip-forward', 'var(--mute)')}<div style="flex:1"><b>${esc(ex.n)}</b><div class="small mute">Heute übersprungen</div></div><button class="chip preset" style="--c:var(--vio)" data-unskip="${ei}">${ic('undo-2')}Doch machen</button></div></section>`; return `<section class="card">
     <div class="row" style="align-items:flex-start">${figCanvas(e.id, 52)}<div style="flex:1"><b>${esc(ex.n)}</b><div class="small mute">${esc(ex.eq)}, ${pl.sets} × ${pl.r[0]} bis ${pl.r[1]} Wdh.</div></div>${muscleFig(primaryOf(e.id), 46)}</div>
-    <div class="chips" style="margin-top:8px"><button class="chip preset" style="--c:var(--vio)" data-ex="${e.id}">${ic('circle-play')}So geht's</button>${alternatives(e.id).length ? `<button class="chip preset" style="--c:var(--ind)" data-swap="${ei}">${ic('arrow-left-right')}Tauschen</button>` : ''}${e.sets.some(x => x.done) ? '' : `<button class="chip preset" style="--c:var(--ora)" data-busy="${ei}">${ic('user-x')}Besetzt</button>`}</div>
+    <div class="chips" style="margin-top:8px"><button class="chip preset" style="--c:var(--vio)" data-ex="${e.id}">${ic('circle-play')}So geht's</button>${alternatives(e.id).length ? `<button class="chip preset" style="--c:var(--ind)" data-swap="${ei}">${ic('arrow-left-right')}Tauschen</button>` : ''}${e.sets.some(x => x.done) ? '' : `<button class="chip preset" style="--c:var(--ora)" data-busy="${ei}">${ic('user-x')}Besetzt</button><button class="chip preset" style="--c:var(--pro)" data-rmex="${ei}">${ic('trash-2')}Entfernen</button>`}</div>
     <div class="small" style="margin-top:8px;color:var(--mute)">${ic('lightbulb', 'var(--carb)')} ${esc(e.hint)}</div>
     ${D.train.note?.[e.id] ? `<div class="small" style="margin-top:6px;font-weight:800;color:var(--ind)">${ic('sticky-note', 'var(--ind)')} ${esc(D.train.note[e.id])}</div>` : ''}
     ${(() => { const nx = e.sets.find(x => !x.done) || e.sets[e.sets.length - 1], p = plates(e.id, nx?.w); return p ? `<div class="small" style="margin-top:6px;font-weight:800;color:var(--pro)">${ic('disc', 'var(--pro)')} ${p}</div>` : ''; })()}
@@ -419,11 +420,14 @@ function sessionView() {
     <div class="set ${D.train.rir ? 'rir' : ''} small mute" style="margin-top:2px;text-align:center"><span></span><span>${perHand(ex) ? 'kg/Hand' : 'kg'}</span><span>Wdh.</span>${D.train.rir ? '<span>übrig</span>' : ''}<span></span></div>
     <div class="row" style="gap:8px;margin-top:6px"><button class="chip preset" style="--c:var(--teal)" data-addset="${ei}">${ic('plus')}Satz</button>${e.sets.length > 1 ? `<button class="chip preset" style="--c:var(--mute)" data-delset="${ei}">${ic('minus')}Satz</button>` : ''}</div>
   </section>`; }).join('')}
+  <button class="btn ghost" style="--c:var(--vio)" id="addEx">${ic('plus')}Übung hinzufügen</button>
+  <p class="small mute" style="text-align:center;margin:8px 0 0">Was du hier änderst (Übungen, Sätze, Tauschen), kannst du am Ende für nächstes Mal im Plan speichern.</p>
   <div style="height:100px"></div>`;
 }
 function startSession(dayIdx, custom) {
   const day = custom || plan()[dayIdx % plan().length];
-  D.session = {deload: deloadState().on, planIndex: custom ? -1 : dayIdx % plan().length, custom: !!custom, title: (custom ? custom.title : day.t) + (deloadState().on ? ' (leicht)' : ''), start: Date.now(), rest: null, ex: day.ex.map(({id, sets}) => makeSessionEx(id, sets))};
+  D.session = {deload: deloadState().on, planIndex: custom ? -1 : dayIdx % plan().length, custom: !!custom, title: (custom ? custom.title : day.t) + (deloadState().on ? ' (leicht)' : ''), start: Date.now(), rest: null, ex: day.ex.map(({id, sets}) => makeSessionEx(id, sets)),
+    modKey: custom ? modKey(true) : modKey(false, dayIdx % plan().length), base: day.ex.map(({id, sets}) => ({id, sets}))};
   Native.askNotify();
   commit(); $('#screen').scrollTop = 0;
 }

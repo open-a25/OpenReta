@@ -3711,33 +3711,20 @@ const looksLikeAnswer = t => !!t && /RETA|kcal|kalorien|calor/i.test(t) && !(U.a
 /* Offene KI-Frage auch über einen Neustart merken: das iPhone lädt eine Homescreen-App beim Zurückkommen oft neu */
 function aiPendSet(p) {
   U.aiPend = p;
-  try { if (p) localStorage.setItem('openreta.aipend', JSON.stringify({ctx: p.ctx, t: p.t, prompt: p.prompt})); else localStorage.removeItem('openreta.aipend'); } catch (e) {}
+  try { if (p) localStorage.setItem('openreta.aipend', JSON.stringify({ctx: p.ctx, t: p.t, prompt: p.prompt, what: p.what || '', tab: p.tab || ''})); else localStorage.removeItem('openreta.aipend'); } catch (e) {}
 }
 try { const p = JSON.parse(localStorage.getItem('openreta.aipend') || 'null'); if (p && Date.now() - p.t < 30 * 60e3) U.aiPend = p; else localStorage.removeItem('openreta.aipend'); } catch (e) {}
-/* Zurück aus der KI-App: Ohne automatisches Auslesen (iPhone, Web) direkt den Schritt „Antwort einfügen“ zeigen */
+/* Zurück aus der KI-App: Ohne automatisches Auslesen (iPhone, Web) wieder genau im Fenster „KI fragen“ landen,
+   auf dem Tab, von dem man losging, mit Schritt 2 „Antwort einfügen“ ganz oben */
 function aiBack() {
   const p = U.aiPend; if (!p || Date.now() - p.t > 30 * 60e3 || (IS_APP && !IOS && AndroidApp.clipRead)) return;
   if (Date.now() - p.t < 1500) return;
   const b = $('#pClip');
   if (b) { b.scrollIntoView({block: 'center', behavior: 'smooth'}); b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); return; }
   if (sheetOpen()) return;
-  const sport = p.ctx === 'sport';
-  sheet(`<h2 class="sh">${ic('sparkles')} Khod l jawab</h2>
-    <p class="mute" style="margin-top:-6px">${sport ? "Sewwelti l'IA 3la sport dyalek." : "Sewwelti l'IA 3la makla dyalek."} Copier l jawab temma, men b3d tape hna.</p>
-    <button class="btn" style="--c:var(--vio)" id="pClip">${ic('clipboard-paste')}7et l jawab</button>
-    <details class="cimore"><summary>${ic('pencil')}7et b yeddek</summary>
-      <textarea id="pText" placeholder="7et jawab l IA hna (dghet mdda, Coller)" style="min-height:110px"></textarea>
-      <button class="btn" style="--c:var(--vio);margin-top:8px" id="pGo">${ic('wand-sparkles')}Khod les valeurs</button>
-    </details>
-    <button class="btn ghost" style="margin-top:10px" id="pCancel">Annuler</button>`);
-  $('#pClip').onclick = async () => {
-    const t = await Clip.read();
-    if (looksLikeAnswer(t)) { aiPendSet(null); importText(t, p.ctx); }
-    else if (t && t.includes(p.prompt.slice(0, 60))) toast("F presse-papiers mazal s-sou2al. Copier l jawab dyal l IA lowel.");
-    else { toast("Ma kayn ta jawab f presse-papiers. 7et texte b yeddek."); const d = $('#pText')?.closest('details'); if (d) d.open = true; }
-  };
-  $('#pGo').onclick = () => { const t = $('#pText').value.trim(); if (!t) { toast("7et l jawab lowel 3afak."); return; } aiPendSet(null); importText(t, p.ctx); };
-  $('#pCancel').onclick = () => { aiPendSet(null); closeSheet(); };
+  const tab = p.tab || (p.ctx === 'sport' ? '' : 'food');
+  if (tab && !D.session && U.tab !== tab && ['home', 'inj', 'train', 'body', 'food'].includes(tab)) { U.tab = tab; try { render(); } catch (e) {} }
+  pasteSheet(p.ctx, p);
 }
 /* iPhone-Homescreen-App: Beim Zurückkommen aus der KI einmal frisch laden. Die offene Frage ist gespeichert,
    danach erscheint direkt „Antwort übernehmen“. So kann keine weiße Seite stehen bleiben. */
@@ -3751,7 +3738,7 @@ document.addEventListener('visibilitychange', () => {
   }
   if (U.aiPend) setTimeout(aiBack, 450);
 });
-setTimeout(() => { if (U.aiPend) aiBack(); }, 1500);
+[1500, 2600, 4500].forEach(ms => setTimeout(() => { if (U.aiPend && !$('#pClip')) aiBack(); }, ms));
 function aiCatch() {
   const p = U.aiPend; if (!p || Date.now() - p.t > 30 * 60e3 || !(IS_APP && !IOS && AndroidApp.clipRead)) return;
   let t = null; try { t = AndroidApp.clipRead(); } catch (e) {}
@@ -3761,34 +3748,41 @@ function aiCatch() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && U.aiPend) [350, 1000, 2200].forEach(ms => setTimeout(aiCatch, ms)); });
 window.addEventListener('focus', () => { if (U.aiPend) setTimeout(aiCatch, 200); });
 
-function pasteSheet(ctx) {
+function pasteSheet(ctx, back) {
   const sport = ctx === 'sport', auto = IS_APP && !IOS && AndroidApp.clipRead;
-  sheet(`<h2 class="sh">${ic('sparkles')} Sa9si l IA</h2>
-    <p class="mute" style="margin-top:-6px">Sa9si ChatGPT, Claude wela Gemini. Men ba3d l application t9ra les valeurs wa7dha.</p>
-    <div class="aistep"><span class="aino">1</span><div style="flex:1">
+  const step1 = `<div class="aistep"><span class="aino">1</span><div style="flex:1">
       <b>${sport ? "Wach dert?" : "Wach klit?"}</b>
       <textarea id="aiWhat" placeholder="${sport ? "matalan 45 min koura, men ba3d 20 min bicyclette" : "matalan 2 bid, 1 tranche khobz complet b zebda, café b 7lib"}" style="min-height:64px;margin:6px 0 4px"></textarea>
       <div class="small mute">${sport ? "T9der tkhelliha khawya w tkteb direct f l application dyal l IA." : "L tswira, khelliha khawya w zid tswira f l application dyal l IA."}</div>
       <div class="aiapps">${AIAPPS.map(a => `<button data-aiapp="${a[0]}" style="--c:${a[3]}">${ic(a[0] === 'gemini' ? 'sparkle' : a[0] === 'claude' ? 'asterisk' : 'message-circle')}<span>${a[1]}</span></button>`).join('')}</div>
       <div class="small mute">S-sou2al m3a l format yetsifet w yetcopia 7ta howa, l l i7tiyat.</div>
-    </div></div>
-    <div class="aistep"><span class="aino">2</span><div style="flex:1">
+    </div></div>`;
+  const step2 = `<div class="aistep"><span class="aino">2</span><div style="flex:1">
       <b>Copier l jawab w rja3 hna</b>
-      <div class="small mute" style="margin:2px 0 8px">${auto ? "L application ta3ref l jawab lli copiti wa7dha." : "Men ba3d 7etou hna."}</div>
+      <div class="small mute" style="margin:2px 0 8px">${back ? (sport ? "Sewwelti l'IA 3la sport dyalek." : "Sewwelti l'IA 3la makla dyalek.") + " Copier l jawab temma, men b3d tape hna." : auto ? "L application ta3ref l jawab lli copiti wa7dha." : "Men ba3d 7etou hna."}</div>
       <button class="btn" style="--c:var(--vio)" id="pClip">${ic('clipboard-paste')}7et l jawab</button>
       <details class="cimore"><summary>${ic('pencil')}7et b yeddek</summary>
         <textarea id="pText" placeholder="7et jawab l IA hna (dghet mdda, Coller)" style="min-height:110px"></textarea>
         <button class="btn" style="--c:var(--vio);margin-top:8px" id="pGo">${ic('wand-sparkles')}Khod les valeurs</button>
       </details>
       ${auto ? `<div class="gbox" style="--c:var(--teal);margin-top:6px">${ic('share-2')}<span>Asra3: f l application dyal l IA tapi 3la Partager f l jawab w khtar OpenReta.</span></div>` : ''}
-    </div></div>
-    <details class="cimore" style="margin-top:4px"><summary>${ic('settings-2')}L l m7tarfin: instructions dayma</summary>
+    </div></div>`;
+  const pro = `<details class="cimore" style="margin-top:4px"><summary>${ic('settings-2')}L l m7tarfin: instructions dayma</summary>
       <p class="small mute">Tsifet les instructions merra wa7da l l IA (matalan f ChatGPT f « Personnaliser » wela f projet Claude). Men ba3d dima tzid ligne RETA lli tet3eref mezyan. Les réponses l 3adiyin b kcal, protéines w hakda ykhddmou 7ta bla biha.</p>
       <button class="btn ghost" style="--c:var(--teal)" id="pPrompt">${ic('copy')}Copier les instructions l l IA</button>
-    </details>`);
+    </details>`;
+  sheet(back
+    ? `<h2 class="sh">${ic('sparkles')} Khod l jawab</h2>${step2}
+      <details class="cimore" style="margin-top:4px"><summary>${ic('rotate-ccw')}عاود صيفط للذكاء الاصطناعي</summary>${step1}</details>${pro}
+      <button class="btn ghost" style="margin-top:10px" id="pCancel">Annuler</button>`
+    : `<h2 class="sh">${ic('sparkles')} Sa9si l IA</h2>
+      <p class="mute" style="margin-top:-6px">Sa9si ChatGPT, Claude wela Gemini. Men ba3d l application t9ra les valeurs wa7dha.</p>${step1}${step2}${pro}`);
+  if (back && back.what) $('#aiWhat').value = back.what;
+  const cx = $('#pCancel'); if (cx) cx.onclick = () => { aiPendSet(null); closeSheet(); };
+  if (back) setTimeout(() => { const b = $('#pClip'); if (b) { b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); } }, 350);
   document.querySelectorAll('[data-aiapp]').forEach(b => b.onclick = async () => {
     const a = AIAPPS.find(x => x[0] === b.dataset.aiapp), q = askPrompt(ctx, ($('#aiWhat').value || '').trim()), url = a[0] === 'gemini' ? a[2] : a[2] + encodeURIComponent(q);
-    aiPendSet({ctx, t: Date.now(), prompt: q});
+    aiPendSet({ctx, t: Date.now(), prompt: q, what: ($('#aiWhat').value || '').trim(), tab: D.session ? '' : U.tab});
     if (!IS_APP) {
       /* Web-App: alles sofort im selben Tipp, ohne Warten. Ein echter Link öffnet die KI in Safari bzw. der KI-App,
          statt die Homescreen-App selbst wegzunavigieren (danach blieb sie auf dem iPhone weiß). */
@@ -4521,7 +4515,7 @@ function checkHistorySheet() {
 
 /* Einmal am Tag beim Öffnen fragen */
 function maybeCheckin() {
-  if (window.__noCheckin || !D.profile || !D.settings.consent || D.settings.checkin === false || D.session || sheetOpen() || $('#runLive')) return;
+  if (window.__noCheckin || U.aiPend || !D.profile || !D.settings.consent || D.settings.checkin === false || D.session || sheetOpen() || $('#runLive')) return;
   if (WEB && (Cloud.state === 'loading' || Cloud.state === 'slow')) return;
   const k = dayKey(Date.now());
   if (checkOf() || D.settings.ciAsked === k) return;
@@ -4770,7 +4764,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.32';
+const APP_VERSION = '1.33';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Batel, bla publicité, men les utilisateurs l les utilisateurs.</p>

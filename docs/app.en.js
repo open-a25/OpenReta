@@ -3711,33 +3711,20 @@ const looksLikeAnswer = t => !!t && /RETA|kcal|kalorien|calor/i.test(t) && !(U.a
 /* Offene KI-Frage auch über einen Neustart merken: das iPhone lädt eine Homescreen-App beim Zurückkommen oft neu */
 function aiPendSet(p) {
   U.aiPend = p;
-  try { if (p) localStorage.setItem('openreta.aipend', JSON.stringify({ctx: p.ctx, t: p.t, prompt: p.prompt})); else localStorage.removeItem('openreta.aipend'); } catch (e) {}
+  try { if (p) localStorage.setItem('openreta.aipend', JSON.stringify({ctx: p.ctx, t: p.t, prompt: p.prompt, what: p.what || '', tab: p.tab || ''})); else localStorage.removeItem('openreta.aipend'); } catch (e) {}
 }
 try { const p = JSON.parse(localStorage.getItem('openreta.aipend') || 'null'); if (p && Date.now() - p.t < 30 * 60e3) U.aiPend = p; else localStorage.removeItem('openreta.aipend'); } catch (e) {}
-/* Zurück aus der KI-App: Ohne automatisches Auslesen (iPhone, Web) direkt den Schritt „Antwort einfügen“ zeigen */
+/* Zurück aus der KI-App: Ohne automatisches Auslesen (iPhone, Web) wieder genau im Fenster „KI fragen“ landen,
+   auf dem Tab, von dem man losging, mit Schritt 2 „Antwort einfügen“ ganz oben */
 function aiBack() {
   const p = U.aiPend; if (!p || Date.now() - p.t > 30 * 60e3 || (IS_APP && !IOS && AndroidApp.clipRead)) return;
   if (Date.now() - p.t < 1500) return;
   const b = $('#pClip');
   if (b) { b.scrollIntoView({block: 'center', behavior: 'smooth'}); b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); return; }
   if (sheetOpen()) return;
-  const sport = p.ctx === 'sport';
-  sheet(`<h2 class="sh">${ic('sparkles')} Use the answer</h2>
-    <p class="mute" style="margin-top:-6px">${sport ? "You asked the AI about your exercise." : "You asked the AI about your food."} Copy the answer there, then tap here.</p>
-    <button class="btn" style="--c:var(--vio)" id="pClip">${ic('clipboard-paste')}Paste answer</button>
-    <details class="cimore"><summary>${ic('pencil')}Paste by hand</summary>
-      <textarea id="pText" placeholder="Paste the AI's answer here (long press, Paste)" style="min-height:110px"></textarea>
-      <button class="btn" style="--c:var(--vio);margin-top:8px" id="pGo">${ic('wand-sparkles')}Apply values</button>
-    </details>
-    <button class="btn ghost" style="margin-top:10px" id="pCancel">Cancel</button>`);
-  $('#pClip').onclick = async () => {
-    const t = await Clip.read();
-    if (looksLikeAnswer(t)) { aiPendSet(null); importText(t, p.ctx); }
-    else if (t && t.includes(p.prompt.slice(0, 60))) toast("The clipboard still has the question. Copy the AI's answer first.");
-    else { toast("No answer in the clipboard. Paste the text by hand."); const d = $('#pText')?.closest('details'); if (d) d.open = true; }
-  };
-  $('#pGo').onclick = () => { const t = $('#pText').value.trim(); if (!t) { toast("Please paste the answer first."); return; } aiPendSet(null); importText(t, p.ctx); };
-  $('#pCancel').onclick = () => { aiPendSet(null); closeSheet(); };
+  const tab = p.tab || (p.ctx === 'sport' ? '' : 'food');
+  if (tab && !D.session && U.tab !== tab && ['home', 'inj', 'train', 'body', 'food'].includes(tab)) { U.tab = tab; try { render(); } catch (e) {} }
+  pasteSheet(p.ctx, p);
 }
 /* iPhone-Homescreen-App: Beim Zurückkommen aus der KI einmal frisch laden. Die offene Frage ist gespeichert,
    danach erscheint direkt „Antwort übernehmen“. So kann keine weiße Seite stehen bleiben. */
@@ -3751,7 +3738,7 @@ document.addEventListener('visibilitychange', () => {
   }
   if (U.aiPend) setTimeout(aiBack, 450);
 });
-setTimeout(() => { if (U.aiPend) aiBack(); }, 1500);
+[1500, 2600, 4500].forEach(ms => setTimeout(() => { if (U.aiPend && !$('#pClip')) aiBack(); }, ms));
 function aiCatch() {
   const p = U.aiPend; if (!p || Date.now() - p.t > 30 * 60e3 || !(IS_APP && !IOS && AndroidApp.clipRead)) return;
   let t = null; try { t = AndroidApp.clipRead(); } catch (e) {}
@@ -3761,34 +3748,41 @@ function aiCatch() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && U.aiPend) [350, 1000, 2200].forEach(ms => setTimeout(aiCatch, ms)); });
 window.addEventListener('focus', () => { if (U.aiPend) setTimeout(aiCatch, 200); });
 
-function pasteSheet(ctx) {
+function pasteSheet(ctx, back) {
   const sport = ctx === 'sport', auto = IS_APP && !IOS && AndroidApp.clipRead;
-  sheet(`<h2 class="sh">${ic('sparkles')} Ask AI</h2>
-    <p class="mute" style="margin-top:-6px">Ask ChatGPT, Claude or Gemini. The app then reads out the values by itself.</p>
-    <div class="aistep"><span class="aino">1</span><div style="flex:1">
+  const step1 = `<div class="aistep"><span class="aino">1</span><div style="flex:1">
       <b>${sport ? "What did you do?" : "What did you eat?"}</b>
       <textarea id="aiWhat" placeholder="${sport ? "e.g. 45 min football, then 20 min cycling" : "e.g. 2 eggs, 1 slice of wholemeal bread with butter, latte"}" style="min-height:64px;margin:6px 0 4px"></textarea>
       <div class="small mute">${sport ? "You can also leave it empty and write it directly in the AI app." : "For a photo, leave it empty and attach the picture in the AI app."}</div>
       <div class="aiapps">${AIAPPS.map(a => `<button data-aiapp="${a[0]}" style="--c:${a[3]}">${ic(a[0] === 'gemini' ? 'sparkle' : a[0] === 'claude' ? 'asterisk' : 'message-circle')}<span>${a[1]}</span></button>`).join('')}</div>
       <div class="small mute">The question including the format is sent along and also copied, just in case.</div>
-    </div></div>
-    <div class="aistep"><span class="aino">2</span><div style="flex:1">
+    </div></div>`;
+  const step2 = `<div class="aistep"><span class="aino">2</span><div style="flex:1">
       <b>Copy the answer and come back</b>
-      <div class="small mute" style="margin:2px 0 8px">${auto ? "The app then picks up the copied answer by itself." : "Then paste it here."}</div>
+      <div class="small mute" style="margin:2px 0 8px">${back ? (sport ? "You asked the AI about your exercise." : "You asked the AI about your food.") + " Copy the answer there, then tap here." : auto ? "The app then picks up the copied answer by itself." : "Then paste it here."}</div>
       <button class="btn" style="--c:var(--vio)" id="pClip">${ic('clipboard-paste')}Paste answer</button>
       <details class="cimore"><summary>${ic('pencil')}Paste by hand</summary>
         <textarea id="pText" placeholder="Paste the AI's answer here (long press, Paste)" style="min-height:110px"></textarea>
         <button class="btn" style="--c:var(--vio);margin-top:8px" id="pGo">${ic('wand-sparkles')}Apply values</button>
       </details>
       ${auto ? `<div class="gbox" style="--c:var(--teal);margin-top:6px">${ic('share-2')}<span>Even faster: in the AI app, tap Share on the answer and choose OpenReta.</span></div>` : ''}
-    </div></div>
-    <details class="cimore" style="margin-top:4px"><summary>${ic('settings-2')}For pros: permanent instructions</summary>
+    </div></div>`;
+  const pro = `<details class="cimore" style="margin-top:4px"><summary>${ic('settings-2')}For pros: permanent instructions</summary>
       <p class="small mute">You send the instructions to the AI once (e.g. in ChatGPT under “Customise” or in a Claude project). Then it always adds a RETA line that is reliably recognised. Normal answers with kcal, protein etc. work without it too.</p>
       <button class="btn ghost" style="--c:var(--teal)" id="pPrompt">${ic('copy')}Copy instructions for the AI</button>
-    </details>`);
+    </details>`;
+  sheet(back
+    ? `<h2 class="sh">${ic('sparkles')} Use the answer</h2>${step2}
+      <details class="cimore" style="margin-top:4px"><summary>${ic('rotate-ccw')}Send to the AI again</summary>${step1}</details>${pro}
+      <button class="btn ghost" style="margin-top:10px" id="pCancel">Cancel</button>`
+    : `<h2 class="sh">${ic('sparkles')} Ask AI</h2>
+      <p class="mute" style="margin-top:-6px">Ask ChatGPT, Claude or Gemini. The app then reads out the values by itself.</p>${step1}${step2}${pro}`);
+  if (back && back.what) $('#aiWhat').value = back.what;
+  const cx = $('#pCancel'); if (cx) cx.onclick = () => { aiPendSet(null); closeSheet(); };
+  if (back) setTimeout(() => { const b = $('#pClip'); if (b) { b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); } }, 350);
   document.querySelectorAll('[data-aiapp]').forEach(b => b.onclick = async () => {
     const a = AIAPPS.find(x => x[0] === b.dataset.aiapp), q = askPrompt(ctx, ($('#aiWhat').value || '').trim()), url = a[0] === 'gemini' ? a[2] : a[2] + encodeURIComponent(q);
-    aiPendSet({ctx, t: Date.now(), prompt: q});
+    aiPendSet({ctx, t: Date.now(), prompt: q, what: ($('#aiWhat').value || '').trim(), tab: D.session ? '' : U.tab});
     if (!IS_APP) {
       /* Web-App: alles sofort im selben Tipp, ohne Warten. Ein echter Link öffnet die KI in Safari bzw. der KI-App,
          statt die Homescreen-App selbst wegzunavigieren (danach blieb sie auf dem iPhone weiß). */
@@ -4521,7 +4515,7 @@ function checkHistorySheet() {
 
 /* Einmal am Tag beim Öffnen fragen */
 function maybeCheckin() {
-  if (window.__noCheckin || !D.profile || !D.settings.consent || D.settings.checkin === false || D.session || sheetOpen() || $('#runLive')) return;
+  if (window.__noCheckin || U.aiPend || !D.profile || !D.settings.consent || D.settings.checkin === false || D.session || sheetOpen() || $('#runLive')) return;
   if (WEB && (Cloud.state === 'loading' || Cloud.state === 'slow')) return;
   const k = dayKey(Date.now());
   if (checkOf() || D.settings.ciAsked === k) return;
@@ -4770,7 +4764,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.32';
+const APP_VERSION = '1.33';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Free, without ads, by users for users.</p>

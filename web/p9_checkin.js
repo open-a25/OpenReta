@@ -186,7 +186,7 @@ function checkHistorySheet() {
 
 /* Einmal am Tag beim Öffnen fragen */
 function maybeCheckin() {
-  if (window.__noCheckin || !D.profile || !D.settings.consent || D.settings.checkin === false || D.session || sheetOpen() || $('#runLive')) return;
+  if (window.__noCheckin || U.aiPend || !D.profile || !D.settings.consent || D.settings.checkin === false || D.session || sheetOpen() || $('#runLive')) return;
   if (WEB && (Cloud.state === 'loading' || Cloud.state === 'slow')) return;
   const k = dayKey(Date.now());
   if (checkOf() || D.settings.ciAsked === k) return;

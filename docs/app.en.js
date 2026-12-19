@@ -3739,7 +3739,18 @@ function aiBack() {
   $('#pGo').onclick = () => { const t = $('#pText').value.trim(); if (!t) { toast("Please paste the answer first."); return; } aiPendSet(null); importText(t, p.ctx); };
   $('#pCancel').onclick = () => { aiPendSet(null); closeSheet(); };
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && U.aiPend) setTimeout(aiBack, 450); });
+/* iPhone-Homescreen-App: Beim Zurückkommen aus der KI einmal frisch laden. Die offene Frage ist gespeichert,
+   danach erscheint direkt „Antwort übernehmen“. So kann keine weiße Seite stehen bleiben. */
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  const away = hiddenAt ? Date.now() - hiddenAt : 0;
+  if (!IS_APP && IOSWEB && U.aiPend && away > 1500) {
+    let last = 0; try { last = +sessionStorage.getItem('openreta.aireload') || 0; } catch (e) {}
+    if (Date.now() - last > 10000) { try { sessionStorage.setItem('openreta.aireload', Date.now()); save(); } catch (e) {} location.reload(); return; }
+  }
+  if (U.aiPend) setTimeout(aiBack, 450);
+});
 setTimeout(() => { if (U.aiPend) aiBack(); }, 1500);
 function aiCatch() {
   const p = U.aiPend; if (!p || Date.now() - p.t > 30 * 60e3 || !(IS_APP && !IOS && AndroidApp.clipRead)) return;
@@ -3776,10 +3787,14 @@ function pasteSheet(ctx) {
       <button class="btn ghost" style="--c:var(--teal)" id="pPrompt">${ic('copy')}Copy instructions for the AI</button>
     </details>`);
   document.querySelectorAll('[data-aiapp]').forEach(b => b.onclick = async () => {
-    const a = AIAPPS.find(x => x[0] === b.dataset.aiapp), q = askPrompt(ctx, ($('#aiWhat').value || '').trim());
+    const a = AIAPPS.find(x => x[0] === b.dataset.aiapp), q = askPrompt(ctx, ($('#aiWhat').value || '').trim()), url = a[0] === 'gemini' ? a[2] : a[2] + encodeURIComponent(q);
     aiPendSet({ctx, t: Date.now(), prompt: q});
-    await Clip.write(q);
-    Native.url(a[0] === 'gemini' ? a[2] : a[2] + encodeURIComponent(q));
+    if (!IS_APP) {
+      /* Web-App: alles sofort im selben Tipp, ohne Warten. Ein echter Link öffnet die KI in Safari bzw. der KI-App,
+         statt die Homescreen-App selbst wegzunavigieren (danach blieb sie auf dem iPhone weiß). */
+      try { navigator.clipboard.writeText(q).catch(() => {}); } catch (e) {}
+      const l = document.createElement('a'); l.href = url; l.target = '_blank'; l.rel = 'noopener noreferrer'; document.body.appendChild(l); l.click(); l.remove();
+    } else { await Clip.write(q); Native.url(url); }
     toast(a[0] === 'gemini' ? "Question copied. Paste it into Gemini and send." : "The question is also copied, in case it isn't already filled in.");
   });
   $('#pClip').onclick = async () => {
@@ -4755,7 +4770,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.31';
+const APP_VERSION = '1.32';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Free, without ads, by users for users.</p>
@@ -5062,7 +5077,7 @@ function wakeUp() {
   document.documentElement.classList.add('nocv');
   U.tabCache = {}; U.reuse = false;
   try { render(); } catch (e) { console.error(e); }
-  requestAnimationFrame(() => { document.body.style.transform = 'translateZ(0)'; requestAnimationFrame(() => { document.body.style.transform = ''; if (!IOSWEB) setTimeout(() => document.documentElement.classList.remove('nocv'), 400); }); });
+  if (!IOSWEB) setTimeout(() => document.documentElement.classList.remove('nocv'), 400);
 }
 window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(wakeUp, 60); });

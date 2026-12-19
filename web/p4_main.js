@@ -12,7 +12,7 @@ function wakeUp() {
   document.documentElement.classList.add('nocv');
   U.tabCache = {}; U.reuse = false;
   try { render(); } catch (e) { console.error(e); }
-  requestAnimationFrame(() => { document.body.style.transform = 'translateZ(0)'; requestAnimationFrame(() => { document.body.style.transform = ''; if (!IOSWEB) setTimeout(() => document.documentElement.classList.remove('nocv'), 400); }); });
+  if (!IOSWEB) setTimeout(() => document.documentElement.classList.remove('nocv'), 400);
 }
 window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(wakeUp, 60); });

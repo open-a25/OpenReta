@@ -1,5 +1,6 @@
-# Baut die iPhone-App als IPA ohne Signatur und hängt sie an den Release.
-# Signiert wird erst auf dem iPhone, z. B. mit SideStore und einer kostenlosen Apple-ID.
+# Baut die iPhone-App als IPA ohne Signatur, hängt sie an den Release
+# und trägt sie in die SideStore-Quelle ein. Signiert wird erst auf dem iPhone,
+# z. B. mit SideStore und einer kostenlosen Apple-ID.
 name: iOS-App (IPA)
 
 on:
@@ -9,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  pages: write
 
 defaults:
   run:
@@ -16,9 +18,13 @@ defaults:
 
 jobs:
   ipa:
+    # Intel-Mac: die Apple-Silicon-Rechner von GitHub sind oft ausgelastet
     runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Xcode-Version
         run: xcodebuild -version
@@ -36,6 +42,7 @@ jobs:
         run: |
           APP=ios/RetaTracker/build/Release-iphoneos/RetaTracker.app
           V=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
+          B=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist")
           # Health-Freigabe in die App schreiben, damit SideStore sie beim Signieren übernimmt
           codesign --force --sign - --entitlements ios/RetaTracker/RetaTracker/RetaTracker.entitlements "$APP"
           codesign -d --entitlements - "$APP" || true
@@ -43,6 +50,8 @@ jobs:
           cp -R "$APP" out/Payload/
           (cd out && zip -qry "OpenReta-$V.ipa" Payload)
           echo "IPA=out/OpenReta-$V.ipa" >> "$GITHUB_ENV"
+          echo "APPV=$V" >> "$GITHUB_ENV"
+          echo "APPB=$B" >> "$GITHUB_ENV"
           ls -l out
           shasum -a 256 out/*.ipa
 
@@ -57,4 +66,21 @@ jobs:
         run: |
           TAG="${{ github.event.release.tag_name }}"
           if [ -z "$TAG" ]; then TAG=$(gh release view -R "${{ github.repository }}" --json tagName -q .tagName); fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
           gh release upload "$TAG" "$IPA" --clobber -R "${{ github.repository }}"
+
+      - name: SideStore-Quelle aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" -R "${{ github.repository }}" --json body -q .body > notes.md || true
+          python3 ios/update_source.py "$IPA" "$TAG" "$APPV" "$APPB" notes.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/sidestore.json
+          if git diff --cached --quiet; then echo "Keine Änderung"; exit 0; fi
+          git commit -m "SideStore-Quelle: OpenReta $APPV"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          # Seite neu veröffentlichen, damit SideStore das Update sofort sieht
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || true

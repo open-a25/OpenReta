@@ -189,7 +189,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = OpenReta;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Die Kamera wird für Fotos vom Essen, das Scannen von Barcodes und Fortschrittsfotos genutzt.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "OpenReta liest Gewicht, Körperfett und Bauchumfang (z. B. von deiner Waage), deine Schritte und Trainings aus anderen Apps wie der Apple Watch, damit Verlauf und verbrannte Kalorien vollständig sind.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "OpenReta liest Gewicht, Körperfett und Bauchumfang (z. B. von deiner Waage), Schritte, Mahlzeiten aus anderen Apps und Trainings wie die der Apple Watch, damit Verlauf, Ernährung und verbrannte Kalorien vollständig sind.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "OpenReta speichert Gewicht, Körperfett, Mahlzeiten mit Makros, Krafttrainings und Läufe in Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -227,7 +227,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = OpenReta;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Die Kamera wird für Fotos vom Essen, das Scannen von Barcodes und Fortschrittsfotos genutzt.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "OpenReta liest Gewicht, Körperfett und Bauchumfang (z. B. von deiner Waage), deine Schritte und Trainings aus anderen Apps wie der Apple Watch, damit Verlauf und verbrannte Kalorien vollständig sind.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "OpenReta liest Gewicht, Körperfett und Bauchumfang (z. B. von deiner Waage), Schritte, Mahlzeiten aus anderen Apps und Trainings wie die der Apple Watch, damit Verlauf, Ernährung und verbrannte Kalorien vollständig sind.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "OpenReta speichert Gewicht, Körperfett, Mahlzeiten mit Makros, Krafttrainings und Läufe in Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

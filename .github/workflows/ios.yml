@@ -1,0 +1,60 @@
+# Baut die iPhone-App als IPA ohne Signatur und hängt sie an den Release.
+# Signiert wird erst auf dem iPhone, z. B. mit SideStore und einer kostenlosen Apple-ID.
+name: iOS-App (IPA)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode-Version
+        run: xcodebuild -version
+
+      - name: Web-App einpacken
+        run: python3 ios/build_index.py
+
+      - name: Bauen (ohne Signatur)
+        working-directory: ios/RetaTracker
+        run: |
+          xcodebuild -project RetaTracker.xcodeproj -target RetaTracker -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" SYMROOT="$PWD/build" build 2>&1 | tail -120
+
+      - name: IPA packen
+        run: |
+          APP=ios/RetaTracker/build/Release-iphoneos/RetaTracker.app
+          V=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
+          # Health-Freigabe in die App schreiben, damit SideStore sie beim Signieren übernimmt
+          codesign --force --sign - --entitlements ios/RetaTracker/RetaTracker/RetaTracker.entitlements "$APP"
+          codesign -d --entitlements - "$APP" || true
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry "OpenReta-$V.ipa" Payload)
+          echo "IPA=out/OpenReta-$V.ipa" >> "$GITHUB_ENV"
+          ls -l out
+          shasum -a 256 out/*.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenReta-ipa
+          path: out/*.ipa
+
+      - name: An den Release hängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          if [ -z "$TAG" ]; then TAG=$(gh release view -R "${{ github.repository }}" --json tagName -q .tagName); fi
+          gh release upload "$TAG" "$IPA" --clobber -R "${{ github.repository }}"

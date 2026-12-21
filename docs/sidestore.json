@@ -32,11 +32,11 @@
      "version": "1.34",
      "buildVersion": "36",
      "date": "2026-12-21",
-     "localizedDescription": "Erste iPhone-Version über SideStore: Apple Health in beide Richtungen (Gewicht, Körperfett, Bauchumfang, Schritte, Mahlzeiten, Trainings der Apple Watch) und GPS-Lauf.",
+     "localizedDescription": "iPhone-App (neu, über SideStore)\nDie Datei OpenReta-1.34.ipa wird automatisch gebaut und hier angehängt (dauert nach dem Release ein paar Minuten)\nIn SideStore als Quelle eintragen: https://open-a25.github.io/OpenReta/sidestore.json\nApple Health in beide Richtungen: Gewicht, Körperfett, Bauchumfang, Schritte, Mahlzeiten (z. B. aus Yazio) und Trainings der Apple Watch\nGPS-Lauf auch bei gesperrtem Bildschirm\nLaufen\nStartseite mit Ziel (Strecke oder Zeit), Auto-Pause und Ansage, dann Countdown 3, 2, 1\nAnimierter Zielbalken und kleine Feier beim Erreichen des Ziels\nAuto-Pause: Standzeit an der Ampel zählt nicht mehr als Laufzeit\nAnsage jetzt auch mit Ø Tempo, Halbzeit und Ziel\nBestzeiten über 1 km, 5 km, 10 km, Halbmarathon und Marathon, mit Meldung bei neuem Rekord\nLauf als GPX exportieren (z. B. für Strava oder Komoot)\nBehoben\nSchritte aus Health Connect wurden beim Aufräumen alter Tage fälschlich gelöscht",
      "downloadURL": "https://github.com/open-a25/OpenReta/releases/download/v1.34/OpenReta-1.34.ipa",
      "size": 1672967,
-     "minOSVersion": "17.0",
-     "sha256": "790724b10ce8e1b34411681e2835a570bcd57095d21ca6a822199643af7a4e79"
+     "sha256": "a8e4fcf08490f20c83c1f5fa428f712676159c6c9f11d90b06918968244d6dc2",
+     "minOSVersion": "17.0"
     }
    ]
   }

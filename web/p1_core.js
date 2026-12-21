@@ -325,8 +325,8 @@ const HC = {
 };
 const MEAL_HC = {'Frühstück': 1, 'Mittagessen': 2, 'Abendessen': 3, 'Snack': 4};
 const hcWeight = w => ({type: 'weight', id: w.id, t: w.d, kg: w.kg, bf: w.bf ?? null});
-const hcFood = f => ({type: 'food', id: f.id, t: f.d, kcal: f.kcal || 0, p: f.p || 0, c: f.c || 0, f: f.f || 0, name: f.n, meal: MEAL_HC[f.meal] || 0});
-const hcWorkout = w => w.kind === 'lauf' ? {type: 'run', id: w.id, t: w.d, end: w.d + (w.min || 1) * 60000, km: w.km || 0, kcal: burned(w), title: w.tread ? 'Laufband' : 'Lauf', sport: w.tread ? 'treadmill' : ''} : {type: 'workout', id: w.id, t: w.d, end: w.d + (w.min || 1) * 60000, kcal: burned(w), title: w.title || 'Krafttraining', sport: w.kind === 'akt' ? 'other' : ''};
+const hcFood = f => f.src === 'hc' ? null : ({type: 'food', id: f.id, t: f.d, kcal: f.kcal || 0, p: f.p || 0, c: f.c || 0, f: f.f || 0, name: f.n, meal: MEAL_HC[f.meal] || 0});
+const hcWorkout = w => w.src === 'hc' ? null : w.kind === 'lauf' ? {type: 'run', id: w.id, t: w.d, end: w.d + (w.min || 1) * 60000, km: w.km || 0, kcal: burned(w), title: w.tread ? 'Laufband' : 'Lauf', sport: w.tread ? 'treadmill' : ''} : {type: 'workout', id: w.id, t: w.d, end: w.d + (w.min || 1) * 60000, kcal: burned(w), title: w.title || 'Krafttraining', sport: w.kind === 'akt' ? 'other' : ''};
 function hcPush(entries) {
   entries = entries.filter(Boolean);
   if (!HC.on() || !entries.length) return Promise.resolve({ok: true, msg: '0'});
@@ -338,6 +338,8 @@ async function hcSyncAll() {
   if (r.ok) { D.hc.pushed = true; save(); }
   return r;
 }
+const HK_ACT = {running: 'Laufen', walking: 'Gehen', hiking: 'Wandern', cycling: 'Radfahren', swimming: 'Schwimmen', strength: 'Krafttraining', hiit: 'HIIT', cardio: 'Cardio', elliptical: 'Crosstrainer', rowing: 'Rudern', stairs: 'Treppensteigen', yoga: 'Yoga', pilates: 'Pilates', dance: 'Tanzen', soccer: 'Fußball', basketball: 'Basketball', racket: 'Tennis', boxing: 'Boxen', core: 'Bauchtraining', stretch: 'Dehnen', other: 'Training'};
+const HK_MET = {running: 9, walking: 3.5, hiking: 6, cycling: 7, swimming: 7, strength: 5, hiit: 8, cardio: 7, elliptical: 6, rowing: 7, stairs: 8, yoga: 3, pilates: 3.5, dance: 5, soccer: 7, basketball: 6.5, racket: 7, boxing: 8, core: 4, stretch: 2.5, other: 5};
 async function hcPull(manual) {
   if (!HC.on()) return;
   const st = HC.status();
@@ -364,12 +366,48 @@ async function hcPull(manual) {
   if (Array.isArray(data.steps)) {
     if (!D.steps || typeof D.steps !== 'object') D.steps = {};
     for (const x of data.steps) if (x && x.t) D.steps[dayKey(x.t)] = Math.round(+x.n || 0);
-    const keep = dayKey(Date.now() - 180 * DAY);
-    for (const k of Object.keys(D.steps)) if (k < keep) delete D.steps[k];
+    const keep = Date.now() - 181 * DAY;
+    /* Schlüssel wie 2026-12-3 lassen sich nicht als Text vergleichen, deshalb übers Datum */
+    for (const k of Object.keys(D.steps)) { const [y, m, dd] = k.split('-').map(Number); if (new Date(y, m - 1, dd).getTime() < keep) delete D.steps[k]; }
   }
+  /* Bauchumfang zur Messung desselben Tages, Körpergröße nur, wenn im Profil noch keine steht */
+  for (const x of data.waist || []) {
+    const key = 'wa' + x.id;
+    if (x.pkg === data.self || seen.has(key)) continue;
+    seen.add(key);
+    const near = D.weights.filter(w => dayKey(w.d) === dayKey(x.t)).sort((a, b) => Math.abs(a.d - x.t) - Math.abs(b.d - x.t))[0];
+    if (near && near.waist == null) { near.waist = Math.round(x.cm * 10) / 10; upd++; }
+  }
+  const hgt = (data.height || [])[0];
+  if (hgt && hgt.cm > 100 && hgt.cm < 250 && D.profile && !D.profile.height) D.profile.height = Math.round(hgt.cm);
+  /* Trainings aus anderen Apps (Apple Watch, Fitness, Strava ...) als Aktivität oder Lauf übernehmen */
+  let wk = 0;
+  for (const x of data.workouts || []) {
+    const key = 'wk' + x.id;
+    if (x.pkg === data.self || seen.has(key) || !(x.min > 0)) continue;
+    seen.add(key);
+    if (D.workouts.some(w => Math.abs(w.d - x.t) < 10 * 60e3)) continue;
+    const name = HK_ACT[x.act] || HK_ACT.other, min = Math.round(x.min), kcal = x.kcal > 0 ? Math.round(x.kcal) : undefined;
+    if (x.act === 'running' && x.km > 0) D.workouts.push({id: 'hc' + uid(), kind: 'lauf', d: x.t, min, km: Math.round(x.km * 100) / 100, kcal, tread: !!x.indoor, src: 'hc', from: x.src || ''});
+    else D.workouts.push({id: 'hc' + uid(), kind: 'akt', d: x.t, title: name, min, kcal, met: HK_MET[x.act] || 5, km: x.km > 0 ? Math.round(x.km * 100) / 100 : undefined, src: 'hc', from: x.src || ''});
+    wk++;
+  }
+  if (wk) sortBy('workouts');
+  /* Mahlzeiten aus anderen Apps (z. B. Yazio, MyFitnessPal) übernehmen */
+  let fd = 0;
+  for (const x of data.foods || []) {
+    const key = 'fd' + x.id;
+    if (x.pkg === data.self || seen.has(key) || !(x.kcal > 0)) continue;
+    seen.add(key);
+    if (D.foods.some(f => Math.abs(f.d - x.t) < 2 * 60e3 && Math.abs((f.kcal || 0) - x.kcal) < 3)) continue;
+    const r1 = v => Math.round((v || 0) * 10) / 10;
+    D.foods.push({id: 'hc' + uid(), d: x.t, meal: mealNow(x.t), n: x.name || (x.src ? `${x.src}` : 'Mahlzeit'), kcal: Math.round(x.kcal), p: r1(x.p), c: r1(x.c), f: r1(x.f), src: 'hc'});
+    fd++;
+  }
+  if (fd) sortBy('foods');
   D.hc.seen = [...seen].slice(-4000); D.hc.last = Date.now();
   commit();
-  if (added || upd) toast(`Aus ${HCN}: ${added} ${added === 1 ? 'Messung' : 'Messungen'}${upd ? `, ${upd}× Körperfett` : ''}`);
+  if (added || upd || wk || fd) toast(`Aus ${HCN}: ${[added ? `${added} ${added === 1 ? 'Messung' : 'Messungen'}` : '', upd ? `${upd} ${upd === 1 ? 'Wert ergänzt' : 'Werte ergänzt'}` : '', wk ? `${wk} ${wk === 1 ? 'Training' : 'Trainings'}` : '', fd ? `${fd} ${fd === 1 ? 'Mahlzeit' : 'Mahlzeiten'}` : ''].filter(Boolean).join(', ')}`);
   else if (manual) toast(`${HCN}: nichts Neues`);
 }
 window.__healthStatus = st => {
@@ -384,7 +422,7 @@ function hcBoxHtml() {
   const st = HC.status(), n = (st.granted || []).length;
   if (!st.available) return IOS ? '<p class="small mute">Health ist auf diesem Gerät nicht verfügbar.</p>' : `<p class="small mute">Health Connect ist auf diesem Handy nicht eingebaut. Das geht ab Android 14 (du hast Android-API ${st.sdk || '?'}).</p>`;
   return `<div class="row between" style="margin-bottom:10px"><b>${D.settings.health && n ? 'Verbunden' : 'Nicht verbunden'}</b>${IOS ? '' : chip(`${n} von 9 Freigaben`, n >= 9 ? 'check' : 'info', n >= 9 ? 'var(--teal)' : 'var(--ora)')}</div>
-    ${IOS && n ? '<p class="small mute" style="margin-top:0">Freigaben änderst du in der Health-App unter Teilen > Apps > OpenReta.</p>' : ''}<p class="small mute" style="margin-top:0">Schreibt Gewicht, Körperfett, Mahlzeiten, Krafttrainings, Läufe und verbrannte Kalorien nach ${HCN}. Liest Gewicht und Körperfett, z. B. von deiner Waagen-App, und deine Schritte.</p>${D.settings.health && n && !st.granted.includes('READ_STEPS') ? `<p class="small" style="margin-top:0;color:var(--ora);font-weight:800">Schritte sind noch nicht freigegeben. Tipp auf „${IOS ? 'Health öffnen' : 'Freigaben'}“ und erlaube Schritte.</p>` : ''}
+    ${IOS && n ? '<p class="small mute" style="margin-top:0">Freigaben änderst du in der Health-App unter Teilen > Apps > OpenReta.</p>' : ''}<p class="small mute" style="margin-top:0">Schreibt Gewicht, Körperfett, Mahlzeiten, Krafttrainings, Läufe und verbrannte Kalorien nach ${HCN}. ${IOS ? 'Liest Gewicht, Körperfett und Bauchumfang, z. B. von deiner Waagen-App, deine Schritte und Trainings aus anderen Apps wie der Apple Watch.' : 'Liest Gewicht und Körperfett, z. B. von deiner Waagen-App, und deine Schritte.'}</p>${D.settings.health && n && !st.granted.includes('READ_STEPS') ? `<p class="small" style="margin-top:0;color:var(--ora);font-weight:800">Schritte sind noch nicht freigegeben. Tipp auf „${IOS ? 'Health öffnen' : 'Freigaben'}“ und erlaube Schritte.</p>` : ''}
     <div class="two" style="margin-bottom:10px"><button class="btn ghost" style="--c:var(--teal)" id="hcConnect">${ic('heart-pulse')}${n ? (IOS ? 'Health öffnen' : 'Freigaben') : 'Verbinden'}</button><button class="btn ghost" style="--c:var(--teal)" id="hcSync" ${D.settings.health && n ? '' : 'disabled'}>${ic('refresh-cw')}Abgleichen</button></div>
     ${D.settings.health && n ? `<button class="chip preset" style="--c:var(--mute);margin-bottom:10px" id="hcOff">Verbindung in der App ausschalten</button>` : ''}`;
 }

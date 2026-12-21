@@ -1,0 +1,44 @@
+{
+ "name": "OpenReta",
+ "identifier": "io.github.openreta.source",
+ "subtitle": "Kostenloser Tracker für Injektionen, Essen, Training und Körper",
+ "description": "Offizielle Quelle für die iPhone-Version von OpenReta. Kostenlos, Open Source, ohne Konto. Deine Daten bleiben auf dem Gerät.",
+ "iconURL": "https://open-a25.github.io/OpenReta/icon-512.png",
+ "website": "https://github.com/open-a25/OpenReta",
+ "tintColor": "7C5CFF",
+ "apps": [
+  {
+   "name": "OpenReta",
+   "bundleIdentifier": "io.github.openreta",
+   "developerName": "OpenReta",
+   "subtitle": "Injektionen, Essen, Training, Körper",
+   "localizedDescription": "OpenReta ist ein kostenloser Open-Source-Tracker für GLP-1- und Peptid-Injektionen, Ernährung, Krafttraining, Läufe und Körperwerte. Mit Apple Health: Gewicht, Körperfett, Mahlzeiten und Trainings werden in beide Richtungen abgeglichen, Schritte und Trainings der Apple Watch fließen in die verbrannten Kalorien ein. Mit GPS-Lauf. Alle Werte sind Schätzungen und kein medizinischer Rat. Nur ab 18.",
+   "iconURL": "https://open-a25.github.io/OpenReta/icon-512.png",
+   "tintColor": "7C5CFF",
+   "category": "lifestyle",
+   "appPermissions": {
+    "entitlements": [
+     "com.apple.developer.healthkit"
+    ],
+    "privacy": {
+     "NSHealthShareUsageDescription": "Liest Gewicht, Körperfett, Bauchumfang, Schritte, Mahlzeiten und Trainings aus Health.",
+     "NSHealthUpdateUsageDescription": "Speichert Gewicht, Körperfett, Mahlzeiten, Krafttrainings und Läufe in Health.",
+     "NSLocationWhenInUseUsageDescription": "Standort nur während eines Laufs für Strecke, Tempo und Höhenmeter.",
+     "NSCameraUsageDescription": "Kamera für Essensfotos, Barcodes und Fortschrittsfotos."
+    }
+   },
+   "versions": [
+    {
+     "version": "1.34",
+     "buildVersion": "36",
+     "date": "2026-12-21",
+     "localizedDescription": "Erste iPhone-Version über SideStore: Apple Health in beide Richtungen (Gewicht, Körperfett, Bauchumfang, Schritte, Mahlzeiten, Trainings der Apple Watch) und GPS-Lauf.",
+     "downloadURL": "https://github.com/open-a25/OpenReta/releases/download/v1.34/OpenReta-1.34.ipa",
+     "size": 0,
+     "minOSVersion": "17.0"
+    }
+   ]
+  }
+ ],
+ "news": []
+}

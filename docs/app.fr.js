@@ -326,8 +326,8 @@ const HC = {
 };
 const MEAL_HC = {'Frühstück': 1, 'Mittagessen': 2, 'Abendessen': 3, 'Snack': 4};
 const hcWeight = w => ({type: 'weight', id: w.id, t: w.d, kg: w.kg, bf: w.bf ?? null});
-const hcFood = f => ({type: 'food', id: f.id, t: f.d, kcal: f.kcal || 0, p: f.p || 0, c: f.c || 0, f: f.f || 0, name: f.n, meal: MEAL_HC[f.meal] || 0});
-const hcWorkout = w => w.kind === 'lauf' ? {type: 'run', id: w.id, t: w.d, end: w.d + (w.min || 1) * 60000, km: w.km || 0, kcal: burned(w), title: w.tread ? "Tapis de course" : "Course", sport: w.tread ? 'treadmill' : ''} : {type: 'workout', id: w.id, t: w.d, end: w.d + (w.min || 1) * 60000, kcal: burned(w), title: w.title || "Musculation", sport: w.kind === 'akt' ? 'other' : ''};
+const hcFood = f => f.src === 'hc' ? null : ({type: 'food', id: f.id, t: f.d, kcal: f.kcal || 0, p: f.p || 0, c: f.c || 0, f: f.f || 0, name: f.n, meal: MEAL_HC[f.meal] || 0});
+const hcWorkout = w => w.src === 'hc' ? null : w.kind === 'lauf' ? {type: 'run', id: w.id, t: w.d, end: w.d + (w.min || 1) * 60000, km: w.km || 0, kcal: burned(w), title: w.tread ? "Tapis de course" : "Course", sport: w.tread ? 'treadmill' : ''} : {type: 'workout', id: w.id, t: w.d, end: w.d + (w.min || 1) * 60000, kcal: burned(w), title: w.title || "Musculation", sport: w.kind === 'akt' ? 'other' : ''};
 function hcPush(entries) {
   entries = entries.filter(Boolean);
   if (!HC.on() || !entries.length) return Promise.resolve({ok: true, msg: '0'});
@@ -339,6 +339,8 @@ async function hcSyncAll() {
   if (r.ok) { D.hc.pushed = true; save(); }
   return r;
 }
+const HK_ACT = {running: "Course à pied", walking: "Marche", hiking: "Randonnée", cycling: "Vélo", swimming: "Natation", strength: "Musculation", hiit: 'HIIT', cardio: "Cardio", elliptical: "Vélo elliptique", rowing: "Aviron", stairs: "Monter les escaliers", yoga: "Yoga", pilates: "Pilates", dance: "Danse", soccer: "Football", basketball: "Basket", racket: "Tennis", boxing: "Boxe", core: "Gainage", stretch: "Étirements", other: "Training"};
+const HK_MET = {running: 9, walking: 3.5, hiking: 6, cycling: 7, swimming: 7, strength: 5, hiit: 8, cardio: 7, elliptical: 6, rowing: 7, stairs: 8, yoga: 3, pilates: 3.5, dance: 5, soccer: 7, basketball: 6.5, racket: 7, boxing: 8, core: 4, stretch: 2.5, other: 5};
 async function hcPull(manual) {
   if (!HC.on()) return;
   const st = HC.status();
@@ -365,12 +367,48 @@ async function hcPull(manual) {
   if (Array.isArray(data.steps)) {
     if (!D.steps || typeof D.steps !== 'object') D.steps = {};
     for (const x of data.steps) if (x && x.t) D.steps[dayKey(x.t)] = Math.round(+x.n || 0);
-    const keep = dayKey(Date.now() - 180 * DAY);
-    for (const k of Object.keys(D.steps)) if (k < keep) delete D.steps[k];
+    const keep = Date.now() - 181 * DAY;
+    /* Schlüssel wie 2026-12-3 lassen sich nicht als Text vergleichen, deshalb übers Datum */
+    for (const k of Object.keys(D.steps)) { const [y, m, dd] = k.split('-').map(Number); if (new Date(y, m - 1, dd).getTime() < keep) delete D.steps[k]; }
   }
+  /* Bauchumfang zur Messung desselben Tages, Körpergröße nur, wenn im Profil noch keine steht */
+  for (const x of data.waist || []) {
+    const key = 'wa' + x.id;
+    if (x.pkg === data.self || seen.has(key)) continue;
+    seen.add(key);
+    const near = D.weights.filter(w => dayKey(w.d) === dayKey(x.t)).sort((a, b) => Math.abs(a.d - x.t) - Math.abs(b.d - x.t))[0];
+    if (near && near.waist == null) { near.waist = Math.round(x.cm * 10) / 10; upd++; }
+  }
+  const hgt = (data.height || [])[0];
+  if (hgt && hgt.cm > 100 && hgt.cm < 250 && D.profile && !D.profile.height) D.profile.height = Math.round(hgt.cm);
+  /* Trainings aus anderen Apps (Apple Watch, Fitness, Strava ...) als Aktivität oder Lauf übernehmen */
+  let wk = 0;
+  for (const x of data.workouts || []) {
+    const key = 'wk' + x.id;
+    if (x.pkg === data.self || seen.has(key) || !(x.min > 0)) continue;
+    seen.add(key);
+    if (D.workouts.some(w => Math.abs(w.d - x.t) < 10 * 60e3)) continue;
+    const name = HK_ACT[x.act] || HK_ACT.other, min = Math.round(x.min), kcal = x.kcal > 0 ? Math.round(x.kcal) : undefined;
+    if (x.act === 'running' && x.km > 0) D.workouts.push({id: 'hc' + uid(), kind: 'lauf', d: x.t, min, km: Math.round(x.km * 100) / 100, kcal, tread: !!x.indoor, src: 'hc', from: x.src || ''});
+    else D.workouts.push({id: 'hc' + uid(), kind: 'akt', d: x.t, title: name, min, kcal, met: HK_MET[x.act] || 5, km: x.km > 0 ? Math.round(x.km * 100) / 100 : undefined, src: 'hc', from: x.src || ''});
+    wk++;
+  }
+  if (wk) sortBy('workouts');
+  /* Mahlzeiten aus anderen Apps (z. B. Yazio, MyFitnessPal) übernehmen */
+  let fd = 0;
+  for (const x of data.foods || []) {
+    const key = 'fd' + x.id;
+    if (x.pkg === data.self || seen.has(key) || !(x.kcal > 0)) continue;
+    seen.add(key);
+    if (D.foods.some(f => Math.abs(f.d - x.t) < 2 * 60e3 && Math.abs((f.kcal || 0) - x.kcal) < 3)) continue;
+    const r1 = v => Math.round((v || 0) * 10) / 10;
+    D.foods.push({id: 'hc' + uid(), d: x.t, meal: mealNow(x.t), n: x.name || (x.src ? `${x.src}` : "Repas"), kcal: Math.round(x.kcal), p: r1(x.p), c: r1(x.c), f: r1(x.f), src: 'hc'});
+    fd++;
+  }
+  if (fd) sortBy('foods');
   D.hc.seen = [...seen].slice(-4000); D.hc.last = Date.now();
   commit();
-  if (added || upd) toast(`Désactivé ${HCN}: ${added} ${added === 1 ? "mesure" : "mesures"}${upd ? `, ${upd}× masse grasse` : ''}`);
+  if (added || upd || wk || fd) toast(`Désactivé ${HCN}: ${[added ? `${added} ${added === 1 ? "mesure" : "mesures"}` : '', upd ? `${upd} ${upd === 1 ? "valeur ajoutée" : "valeurs ajoutées"}` : '', wk ? `${wk} ${wk === 1 ? "Training" : "séances"}` : '', fd ? `${fd} ${fd === 1 ? "Repas" : "repas"}` : ''].filter(Boolean).join(', ')}`);
   else if (manual) toast(`${HCN} : rien de nouveau`);
 }
 window.__healthStatus = st => {
@@ -385,7 +423,7 @@ function hcBoxHtml() {
   const st = HC.status(), n = (st.granted || []).length;
   if (!st.available) return IOS ? "<p class=\"small mute\">Health n'est pas disponible sur cet appareil.</p>" : `<p class="small mute">Health Connect n'est pas intégré à ce téléphone. Ça fonctionne à partir d'Android 14 (tu as l'API Android ${st.sdk || '?'}).</p>`;
   return `<div class="row between" style="margin-bottom:10px"><b>${D.settings.health && n ? "Connecté" : "Non connecté"}</b>${IOS ? '' : chip(`${n} sur 9 autorisations`, n >= 9 ? 'check' : 'info', n >= 9 ? 'var(--teal)' : 'var(--ora)')}</div>
-    ${IOS && n ? "<p class=\"small mute\" style=\"margin-top:0\">Freigaben änderst du in der Health-App unter Teilen > Applis > OpenReta.</p>" : ''}<p class="small mute" style="margin-top:0">Écrit le poids, la masse grasse, les repas, les séances de musculation, les courses et les calories brûlées dans ${HCN}. Lit le poids et la masse grasse, p. ex. depuis l'appli de ta balance, et tes pas.</p>${D.settings.health && n && !st.granted.includes('READ_STEPS') ? `<p class="small" style="margin-top:0;color:var(--ora);font-weight:800">Les pas ne sont pas encore autorisés. Touche «${IOS ? "Ouvrir Health" : "Autorisations"} » et autorise les pas.</p>` : ''}
+    ${IOS && n ? "<p class=\"small mute\" style=\"margin-top:0\">Freigaben änderst du in der Health-App unter Teilen > Applis > OpenReta.</p>" : ''}<p class="small mute" style="margin-top:0">Écrit le poids, la masse grasse, les repas, les séances de musculation, les courses et les calories brûlées dans ${HCN}. ${IOS ? "Lit le poids, la masse grasse et le tour de taille, par ex. depuis l'app de ta balance, tes pas et les entraînements d'autres apps comme l'Apple Watch." : "Lit le poids et la masse grasse, par ex. depuis l'app de ta balance, et tes pas."}</p>${D.settings.health && n && !st.granted.includes('READ_STEPS') ? `<p class="small" style="margin-top:0;color:var(--ora);font-weight:800">Les pas ne sont pas encore autorisés. Touche «${IOS ? "Ouvrir Health" : "Autorisations"} » et autorise les pas.</p>` : ''}
     <div class="two" style="margin-bottom:10px"><button class="btn ghost" style="--c:var(--teal)" id="hcConnect">${ic('heart-pulse')}${n ? (IOS ? "Ouvrir Health" : "Autorisations") : "Connecter"}</button><button class="btn ghost" style="--c:var(--teal)" id="hcSync" ${D.settings.health && n ? '' : 'disabled'}>${ic('refresh-cw')}Synchroniser</button></div>
     ${D.settings.health && n ? `<button class="chip preset" style="--c:var(--mute);margin-bottom:10px" id="hcOff">Désactiver la connexion dans l'appli</button>` : ''}`;
 }
@@ -3068,9 +3106,9 @@ const paceStr = secPerKm => { if (!secPerKm || !isFinite(secPerKm) || secPerKm >
 const durStr = sec => { sec = Math.max(Math.round(sec || 0), 0); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return h ? `${h}:${pad2(m)}:${pad2(s)}` : `${m}:${pad2(s)}`; };
 
 /* Punkte: [Zeit ms, Breite, Länge, Höhe, Genauigkeit, Abschnitt] */
-function runCalc(pts, kg, src) {
+function runCalc(pts, kg, src, auto) {
   const thr = src === 'baro' ? 1.5 : 4, k = src === 'baro' ? 1 : .25;
-  let dist = 0, mt = 0, gain = 0, loss = 0, kcal = 0, anc = null, alt = null, ref = null, lastT = null, lastSeg = null, v = 150;
+  let dist = 0, mt = 0, gain = 0, loss = 0, kcal = 0, autoMs = 0, anc = null, alt = null, ref = null, lastT = null, lastSeg = null, v = 150;
   const series = [], splits = []; let sMt = 0, sGain = 0, next = 1000;
   for (const p of pts) {
     const [t, la, lo, al, acc, sg] = p;
@@ -3088,6 +3126,8 @@ function runCalc(pts, kg, src) {
       const d = hav(anc.la, anc.lo, la, lo), dt = (t - anc.t) / 1000;
       if (d >= 4) {
         if (dt <= 0 || d / dt <= 12) { if (dt > 0) v = d / dt * 60; dist += d; kcal += kg * .005 * hCost(v) * d; }
+        /* Auto-Pause: nach mehr als 10 s Stillstand zählt die übrige Standzeit nicht */
+        if (auto && t - anc.t > 10000) { const x = t - anc.t - 3000; autoMs += x; mt -= x / 1000; }
         anc = {t, la, lo, sg};
       }
     }
@@ -3103,7 +3143,7 @@ function runCalc(pts, kg, src) {
     let j = series.length - 1; while (j > 0 && last[1] - series[j][1] < 100) j--;
     if (last[4] != null && series[j][4] != null && last[1] - series[j][1] >= 50) grade = (last[4] - series[j][4]) / (last[1] - series[j][1]) * 100;
   }
-  return {dist, mt, gain, loss, kcal, splits, part: {sec: mt - sMt, gain: sGain, m: dist - (next - 1000)}, series, pace, grade};
+  return {dist, mt, gain, loss, kcal, splits, part: {sec: mt - sMt, gain: sGain, m: dist - (next - 1000)}, series, pace, grade, autoMs, lastMove: anc ? anc.t : null, lastSeg};
 }
 function downsample(series, max = 300) {
   if (series.length <= max) return series.map(roundPt);
@@ -3113,17 +3153,34 @@ function downsample(series, max = 300) {
   return out;
 }
 const roundPt = p => [Math.round(p[0]), Math.round(p[1]), +p[2].toFixed(5), +p[3].toFixed(5), p[4] == null ? null : +p[4].toFixed(1)];
-function best5k(r) {
-  if (!r || r.length < 2 || r[r.length - 1][1] < 5000) return null;
+/* Schnellste Zeit über eine Strecke innerhalb eines Laufs (wie die Bestleistungen bei Strava) */
+function bestDist(r, m) {
+  if (!r || r.length < 2 || r[r.length - 1][1] < m) return null;
   let best = Infinity, j = 0;
   for (let i = 0; i < r.length; i++) {
-    while (j < r.length && r[j][1] - r[i][1] < 5000) j++;
+    while (j < r.length && r[j][1] - r[i][1] < m) j++;
     if (j >= r.length) break;
-    const t = (r[j][0] - r[i][0]) * 5000 / (r[j][1] - r[i][1]);
+    const t = (r[j][0] - r[i][0]) * m / (r[j][1] - r[i][1]);
     if (t < best) best = t;
   }
   return isFinite(best) ? best : null;
 }
+const best5k = r => bestDist(r, 5000);
+const BEST = [[1000, '1 km'], [5000, '5 km'], [10000, '10 km'], [21097, "Semi-marathon"], [42195, "Marathon"]];
+/* Einstellungen des laufenden Laufs (Ziel, Auto-Pause), auch über einen Neustart der App */
+const RunCfg = {
+  get() { try { return JSON.parse(localStorage.getItem('reta.runcfg') || 'null') || {}; } catch (e) { return {}; } },
+  set(o) { try { localStorage.setItem('reta.runcfg', JSON.stringify(o)); } catch (e) {} },
+  clear() { try { localStorage.removeItem('reta.runcfg'); } catch (e) {} }
+};
+/* Aktive Laufzeit: ohne Pausen und ohne Auto-Pause */
+function runMoving(c) {
+  const st = RunGPS.st, cfg = RunGPS.cfg || {};
+  let ms = RunGPS.moving() - (c.autoMs || 0);
+  if (cfg.auto && st?.active && !st.paused && c.lastMove && Date.now() - c.lastMove > 10000) ms -= Date.now() - c.lastMove - 3000;
+  return Math.max(ms, 0) / 1000;
+}
+const runStill = c => { const st = RunGPS.st; return !!(RunGPS.cfg?.auto && st?.active && !st.paused && c.lastMove && Date.now() - c.lastMove > 10000); };
 
 /* Aufzeichnung: in der App nativ (läuft auch bei gesperrtem Bildschirm), sonst im Browser */
 const RUN_LS = 'reta.run';
@@ -3138,9 +3195,10 @@ const RunGPS = {
       if (r === 'granted') { window.__runPerm = null; res(true); } else if (r === 'denied') { window.__runPerm = null; res(false); }
     });
   },
-  start(voice) {
-    this.pts = []; this.spoken = 1;
-    if (this.native()) { AndroidApp.runStart(JSON.stringify({voice, lang: LOC, km: "kilomètre", time: "Temps", last: "Dernier kilomètre", h1: "heure", h2: "heures", m1: "minute", m2: "Minutes", s1: "seconde", s2: "secondes", run: "Course en cours", pause: "Course en pause"})); this.poll(); return; }
+  cfg: null,
+  start(voice, cfg = {}) {
+    this.pts = []; this.spoken = 1; this.cfg = {...cfg, said: {}}; RunCfg.set(this.cfg);
+    if (this.native()) { AndroidApp.runStart(JSON.stringify({voice, auto: !!cfg.auto, goalKm: cfg.km || 0, goalMin: cfg.min || 0, lang: LOC, km: "kilomètre", time: "Temps", last: "Dernier kilomètre", avg: "Moyenne", perkm: "par kilomètre", goal: "Objectif atteint", half: "Mi-parcours", h1: "heure", h2: "heures", m1: "minute", m2: "Minutes", s1: "seconde", s2: "secondes", run: "Course en cours", pause: "Course en pause"})); this.poll(); return; }
     this.st = {active: true, paused: false, start: Date.now(), pausedMs: 0, pausedAt: 0, stoppedAt: 0, src: 'gps', acc: -1, voice};
     this.webSave(); this.webWatch();
   },
@@ -3155,9 +3213,10 @@ const RunGPS = {
     else if (this.st) { const s = this.st; if (s.paused) { s.pausedMs += Date.now() - s.pausedAt; s.pausedAt = 0; } s.active = false; s.paused = false; s.stoppedAt = Date.now(); this.webSave(); this.webUnwatch(); }
     this.poll();
   },
-  clear() { if (this.native()) AndroidApp.runClear(); else { try { localStorage.removeItem(RUN_LS); } catch (e) {} this.webUnwatch(); } this.pts = []; this.st = null; },
+  clear() { if (this.native()) AndroidApp.runClear(); else { try { localStorage.removeItem(RUN_LS); } catch (e) {} this.webUnwatch(); } this.pts = []; this.st = null; this.cfg = null; RunCfg.clear(); },
   voice(on) { if (this.native()) { try { AndroidApp.runVoice(on); } catch (e) {} } if (this.st) this.st.voice = on; if (!this.native()) this.webSave(); },
   poll() {
+    if (!this.cfg) this.cfg = RunCfg.get();
     if (this.native()) {
       let s; try { s = JSON.parse(AndroidApp.runState(this.pts.length)); } catch (e) { return; }
       if ((s.n || 0) < this.pts.length) { this.pts = []; try { s = JSON.parse(AndroidApp.runState(0)); } catch (e) { return; } }
@@ -3192,9 +3251,50 @@ async function runGo() {
   if (!RunGPS.native() && !navigator.geolocation) return sheet(`<h2 class="sh">Pas de GPS</h2><p class="mute">Il n'y a pas de position ici. Note la course manuellement.</p><button class="btn" data-close>OK</button>`);
   const ok = await RunGPS.perm();
   if (!ok) return sheet(`<h2 class="sh">Position non autorisée</h2><p class="mute">Pour enregistrer, l'appli a besoin de ta position, seulement pendant la course. Autorise-la dans les réglages de ton téléphone sous Applis, OpenReta, Position.</p><button class="btn" data-close>OK</button>`);
-  RunGPS.start(D.settings.runVoice !== false);
-  Native.vibrate(60);
-  U.runOpen = true; runLive();
+  runStartSheet();
+}
+/* Vor dem Start: Ziel, Auto-Pause und Ansage wählen, dann 3, 2, 1 */
+function runStartSheet() {
+  const s = D.settings, g = s.runGoal || {t: 'free'};
+  const KM = [3, 5, 10, 21.1], MIN = [20, 30, 45, 60];
+  const draw = () => {
+    const t = g.t || 'free';
+    sheet(`<h2 class="sh">${ic('footprints')} Démarrer la course</h2>
+      <div class="small mute" style="font-weight:900;margin-bottom:6px">Objectif</div>
+      <div class="rgoal">${[['free', "Libre", 'infinity', 'var(--ind)'], ['km', "Parcours", 'flag', 'var(--teal)'], ['min', "Temps", 'timer', 'var(--ora)']].map(([k, l, i, c]) => `<button data-rgt="${k}" aria-pressed="${t === k}" style="--c:${c}">${ic(i)}<b>${l}</b></button>`).join('')}</div>
+      ${t === 'km' ? `<div class="chips" style="margin-bottom:10px">${KM.map(v => `<button class="chip preset${g.km === v ? ' on' : ''}" data-rgv="${v}" style="--c:${g.km === v ? 'var(--teal)' : 'var(--mute)'}">${fmt(v, v % 1 ? 1 : 0)} km</button>`).join('')}</div>` : ''}
+      ${t === 'min' ? `<div class="chips" style="margin-bottom:10px">${MIN.map(v => `<button class="chip preset${g.min === v ? ' on' : ''}" data-rgv="${v}" style="--c:${g.min === v ? 'var(--ora)' : 'var(--mute)'}">${v} min</button>`).join('')}</div>` : ''}
+      <label class="f" for="rgAuto" style="align-items:center"><span style="flex:1"><b>${ic('circle-pause', 'var(--ind)')} Pause auto</b><span class="small mute" style="display:block;font-weight:600">Si tu restes immobile plus de 10 secondes, par ex. à un feu, le chrono s'arrête.</span></span><input type="checkbox" class="sw" id="rgAuto" ${s.runAuto !== false ? 'checked' : ''}></label>
+      <label class="f" for="rgVoice" style="align-items:center"><span style="flex:1"><b>${ic('volume-2', 'var(--teal)')} Annonce vocale</b><span class="small mute" style="display:block;font-weight:600">À chaque kilomètre : distance, temps, dernier kilomètre et allure moyenne${t !== 'free' ? ", plus la mi-parcours et l'objectif" : ''}.</span></span><input type="checkbox" class="sw" id="rgVoice" ${s.runVoice !== false ? 'checked' : ''}></label>
+      <button class="btn" style="--c:var(--teal);margin-top:12px;font-size:18px" id="rgGo">${ic('play')}Go</button>`);
+    document.querySelectorAll('[data-rgt]').forEach(b => b.onclick = () => { g.t = b.dataset.rgt; if (g.t === 'km' && !g.km) g.km = 5; if (g.t === 'min' && !g.min) g.min = 30; draw(); });
+    document.querySelectorAll('[data-rgv]').forEach(b => b.onclick = () => { g[g.t] = +b.dataset.rgv; draw(); });
+    $('#rgGo').onclick = () => {
+      s.runAuto = $('#rgAuto').checked; s.runVoice = $('#rgVoice').checked; s.runGoal = {...g}; save();
+      const cfg = {auto: s.runAuto, km: g.t === 'km' ? g.km : 0, min: g.t === 'min' ? g.min : 0};
+      closeSheet(); runCountdown(() => { RunGPS.start(s.runVoice, cfg); Native.vibrate(120); U.runOpen = true; runLive(); });
+    };
+  };
+  draw();
+}
+/* Ziel erreicht: kurze Feier über der Live-Ansicht, der Lauf läuft weiter */
+function runGoalParty(cfg, mv, dist) {
+  const el = document.createElement('div'); el.className = 'goalparty';
+  el.innerHTML = `<div class="gp-card"><div class="gp-ring">${ic('trophy')}</div><b>Objectif atteint !</b><span>${cfg.km ? fmtN("{n} km en", fmt(dist / 1000, 2)) + ' ' + durStr(mv) : `${durStr(mv)}, ${fmt(dist / 1000, 2)} km`}</span><small>Continue ou termine quand tu veux.</small></div>`;
+  document.body.appendChild(el); icons();
+  try { confetti(); } catch (e) {}
+  const off = () => { el.classList.add('out'); setTimeout(() => el.remove(), 350); };
+  el.onclick = off; setTimeout(off, 4200);
+}
+function runCountdown(done) {
+  const el = document.createElement('div'); el.id = 'runCount'; el.className = 'runcount'; document.body.appendChild(el);
+  let n = 3;
+  const step = () => {
+    if (n === 0) { el.remove(); done(); return; }
+    el.innerHTML = `<div class="cd-ring" style="--i:${3 - n}"><b>${n}</b></div><span>${n === 3 ? "Prépare-toi" : n === 2 ? "Calage du GPS" : "C'est parti"}</span><small>Touche pour passer</small>`; Native.vibrate(40); n--; setTimeout(step, 1000);
+  };
+  el.onclick = () => { n = 0; };
+  step();
 }
 
 /* Live-Ansicht während des Laufs */
@@ -3205,6 +3305,7 @@ function runLive() {
   const voice = RunGPS.st?.voice !== false;
   el.innerHTML = `<div class="rl-top"><button class="round" id="rlMin" aria-label="Réduire">${ic('chevron-down')}</button><span id="rlGps" class="chip" style="--c:var(--mute)">${ic('satellite')}GPS</span><button class="round" id="rlVoice" aria-label="Annonce vocale" aria-pressed="${voice}">${ic(voice ? 'volume-2' : 'volume-x')}</button></div>
     <div style="text-align:center;margin:6px 0 2px"><div class="small mute" style="font-weight:900">KILOMETER</div><div class="num" id="rlKm" style="font-size:76px;font-weight:900;line-height:1">0,00</div></div>
+    <div id="rlGoal" style="margin:6px 4px 2px"></div>
     <div class="rl-grid">
       <div><span>Temps actif</span><b id="rlTime">0:00</b></div><div><span>Temps total</span><b id="rlTotal" style="color:var(--mute)">0:00</b></div>
       <div><span>Allure actuelle</span><b id="rlPace">–:–</b></div><div><span>Allure moy.</span><b id="rlAvg">–:–</b></div>
@@ -3225,8 +3326,15 @@ function runTick(force) {
   let pill = $('#runPill');
   if (!st || !st.start) { live?.remove(); pill?.remove(); return; }
   if (!st.active) { live?.remove(); pill?.remove(); if (!U.runSummaryShown && !sheetOpen()) { U.runSummaryShown = true; runSummary(); } return; }
-  const c = runCalc(RunGPS.pts, weightAt(Date.now()), st.src), mv = RunGPS.moving() / 1000;
-  if (!RunGPS.native() && st.voice !== false && c.dist >= RunGPS.spoken * 1000) { const km = RunGPS.spoken++; try { const u = new SpeechSynthesisUtterance(`${km} kilomètres. Temps ${Math.floor(mv / 60)} Minutes ${Math.round(mv % 60)} secondes.`); u.lang = LOC; speechSynthesis.speak(u); } catch (e) {} }
+  const cfg = RunGPS.cfg || {}, c = runCalc(RunGPS.pts, weightAt(Date.now()), st.src, cfg.auto), mv = runMoving(c), still = runStill(c);
+  const say = t => { try { const u = new SpeechSynthesisUtterance(t); u.lang = LOC; speechSynthesis.speak(u); } catch (e) {} };
+  const spk = sec => `${Math.floor(sec / 60)} ${"Minutes"} ${Math.round(sec % 60)} ${"secondes"}`;
+  if (!RunGPS.native() && st.voice !== false && c.dist >= RunGPS.spoken * 1000) { const km = RunGPS.spoken++, sp = c.splits[km - 1]; say(`${km} ${"kilomètre"}. ${"Temps"} ${spk(mv)}.${sp ? ` ${"Dernier kilomètre"} ${spk(sp.sec)}.` : ''} ${"Moyenne"} ${spk(mv / km)} ${"par kilomètre"}.`); }
+  const goalPart = cfg.km ? c.dist / (cfg.km * 1000) : cfg.min ? mv / (cfg.min * 60) : null;
+  if (goalPart != null && cfg.said && st.voice !== false && !st.paused) {
+    if (goalPart >= 1 && !cfg.said.goal) { cfg.said.goal = cfg.said.half = 1; RunCfg.set(cfg); Native.vibrate(300); if (!RunGPS.native()) say(`${"Objectif atteint"}. ${"Temps"} ${spk(mv)}.`); runGoalParty(cfg, mv, c.dist); }
+    else if (goalPart >= .5 && !cfg.said.half) { cfg.said.half = 1; RunCfg.set(cfg); if (!RunGPS.native()) say("Mi-parcours"); }
+  }
   if (!live) {
     if (!pill) { pill = document.createElement('button'); pill.id = 'runPill'; pill.onclick = () => { U.runOpen = true; runLive(); }; document.body.appendChild(pill); }
     pill.innerHTML = `${ic(st.paused ? 'pause' : 'footprints')}<b>${fmt(c.dist / 1000, 2)} km</b><span>${durStr(mv)}</span>`; icons();
@@ -3235,7 +3343,14 @@ function runTick(force) {
   pill?.remove();
   const set = (id, v) => { const e = $('#' + id); if (e && e.textContent !== v) e.textContent = v; };
   set('rlKm', (c.dist / 1000).toLocaleString(LOC, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-  set('rlTime', durStr(mv)); set('rlTotal', durStr(RunGPS.total() / 1000)); set('rlPace', st.paused ? "Pause" : paceStr(c.pace)); set('rlAvg', c.dist > 50 ? paceStr(mv / (c.dist / 1000)) : '–:–');
+  set('rlTime', durStr(mv)); set('rlTotal', durStr(RunGPS.total() / 1000)); set('rlPace', st.paused ? "Pause" : still ? "Pause auto" : paceStr(c.pace));
+  const gl = $('#rlGoal');
+  if (gl) {
+    if (goalPart == null) gl.innerHTML = '';
+    else { const left = cfg.km ? `${fmt(Math.max(cfg.km - c.dist / 1000, 0), 2)} km` : durStr(Math.max(cfg.min * 60 - mv, 0)); const pc = Math.min(goalPart, 1), done = goalPart >= 1, lbl = `${ic(done ? 'trophy' : cfg.km ? 'flag' : 'timer')} ${fmtN("Objectif {n}", cfg.km ? fmt(cfg.km, cfg.km % 1 ? 1 : 0) + ' km' : cfg.min + ' min')}|${done ? "Réussi !" : fmtN("encore {n}", left)}|${done}`;
+      if (gl.dataset.h !== lbl) { gl.dataset.h = lbl; const [a, b2] = lbl.split('|'); gl.innerHTML = `<div class="row between small" style="font-weight:900;margin-bottom:6px"><span>${a}</span><span${done ? ' style="color:var(--teal)"' : ''}>${b2}</span></div><div class="gtrack${done ? ' done' : ''}"><div class="gfill"></div><span class="grun">${ic(done ? 'party-popper' : 'footprints')}</span><span class="gflag">${ic('flag')}</span></div>`; icons(); }
+      gl.style.setProperty('--p', (pc * 100).toFixed(1) + '%'); }
+  } set('rlAvg', c.dist > 50 ? paceStr(mv / (c.dist / 1000)) : '–:–');
   set('rlKcal', fmt(c.kcal, 0)); set('rlGain', fmt(c.gain, 0) + ' m'); set('rlGrade', c.grade == null ? '' : `Inclinaison ${c.grade > 0 ? '+' : ''}${fmt(c.grade, 1)} %`);
   const acc = st.acc, gps = $('#rlGps');
   if (gps) { const [t, col] = st.err === 'denied' ? ["Position bloquée", 'var(--pro)'] : acc == null || acc < 0 ? ["Recherche GPS …", 'var(--ora)'] : acc > 30 ? [`GPS faible (±${Math.round(acc)} m)`, 'var(--ora)'] : [`GPS bon (±${Math.round(acc)} m)`, 'var(--teal)']; if (gps.dataset.t !== t) { gps.dataset.t = t; gps.style.setProperty('--c', col); gps.innerHTML = ic('satellite') + esc(t); icons(); } }
@@ -3358,7 +3473,7 @@ function runSummary() {
   RunGPS.poll();
   const st = RunGPS.st; if (!st) return;
   $('#runLive')?.remove(); $('#runPill')?.remove();
-  const kg = weightAt(st.start), c = runCalc(RunGPS.pts, kg, st.src), sec = RunGPS.moving() / 1000, tot = RunGPS.total() / 1000;
+  const kg = weightAt(st.start), c = runCalc(RunGPS.pts, kg, st.src, RunGPS.cfg?.auto), sec = runMoving(c), tot = RunGPS.total() / 1000;
   sheet(`<h2 class="sh">Course terminée</h2><p class="mute" style="margin-top:-6px">${fdate(st.start)}, ${ftime(st.start)}</p>
     ${runStatsHtml([["Distance", `${fmt(c.dist / 1000, 2)} km`], ["Temps", durStr(sec)], ["Allure moy.", c.dist > 50 ? paceStr(sec / (c.dist / 1000)) + ' /km' : '–'], ["Calories", `${fmt(c.kcal, 0)} kcal`, 'var(--ora)'], ["Dénivelé", `↑ ${fmt(c.gain, 0)}  ↓ ${fmt(c.loss, 0)} m`], ["kilomètre", `${c.splits.length}`]])}
     ${tot - sec > 30 ? `<p class="small mute" style="margin:8px 0 0">${fmtN("Temps total avec pauses : {n}", durStr(tot))}</p>` : ''}
@@ -3369,11 +3484,33 @@ function runSummary() {
     <button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="runDrop">${ic('trash-2')}Jeter</button>`, {lock: true});
   $('#runSave').onclick = () => {
     const w = {id: uid(), kind: 'lauf', gps: true, d: st.start, km: +(c.dist / 1000).toFixed(2), min: +(sec / 60).toFixed(1), sec: Math.round(sec), tot: Math.round(tot), gain: Math.round(c.gain), loss: Math.round(c.loss), ek: Math.round(c.kcal), sp: c.splits.map(s => [Math.round(s.sec), Math.round(s.gain)]), r: downsample(c.series)};
+    const prs = runPRs(w);
     D.workouts.push(w); sortBy('workouts'); RunGPS.clear(); U.runSummaryShown = false;
     hcPush([hcWorkout(w)]); closeSheet(); U.tab = 'train'; U.sub = 'lauf'; commit(); confetti();
-    toast(`${fmt(w.km, 2)} km enregistrés, ${fmt(w.ek, 0)} kcal brûlées`);
+    toast(prs.length ? `${"Nouveau record"}: ${prs.join(', ')}` : `${fmt(w.km, 2)} km enregistrés, ${fmt(w.ek, 0)} kcal brûlées`);
   };
   $('#runDrop').onclick = () => confirmSheet("Jeter la course ? L'enregistrement sera supprimé.", "Jeter", () => { RunGPS.clear(); U.runSummaryShown = false; render(); });
+}
+
+/* Neue Bestzeiten eines Laufs gegenüber allen bisherigen */
+function runPRs(w) {
+  const old = runsAll(), out = [];
+  for (const [m, l] of BEST) {
+    const t = bestDist(w.r, m); if (!t) continue;
+    const prev = old.map(r => bestDist(r.r, m)).filter(Boolean);
+    if (prev.length && t < Math.min(...prev) - .5) out.push(`${l} ${durStr(t)}`);
+  }
+  if (old.length && w.km > Math.max(...old.map(r => r.km || 0)) + .05) out.push(fmtN("course la plus longue {n}", `${fmt(w.km, 2)} km`));
+  return out;
+}
+/* GPX-Datei, z. B. für Strava oder Komoot. Zeiten ohne Pausen ab dem Start. */
+function runGPX(w) {
+  const pts = (w.r || []).filter(p => p[2] != null), x = v => String(v).replace(/[<&"]/g, '');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="OpenReta" xmlns="http://www.topografix.com/GPX/1/1">
+<trk><name>${x((w.tread ? "Tapis de course" : "Course") + ' ' + fdate(w.d))}</name><type>running</type><trkseg>
+${pts.map(p => `<trkpt lat="${p[2]}" lon="${p[3]}">${p[4] != null ? `<ele>${p[4]}</ele>` : ''}<time>${new Date(w.d + p[0] * 1000).toISOString()}</time></trkpt>`).join('\n')}
+</trkseg></trk></gpx>`;
 }
 
 /* Gespeicherter GPS-Lauf */
@@ -3381,15 +3518,17 @@ function runDetail(w) {
   const r = w.r || [], sp = w.sp || [], fast = sp.length ? Math.min(...sp.map(s => s[0])) : null, b5 = best5k(r);
   sheet(`<h2 class="sh">${w.tread ? "Tapis de course" : "Course"}</h2><p class="mute" style="margin-top:-6px">${fdate(w.d)}, ${ftime(w.d)}</p>
     ${runStatsHtml([["Distance", `${fmt(w.km, 2)} km`], ["Temps", durStr(w.sec || w.min * 60)], ["Allure moy.", w.km ? paceStr((w.sec || w.min * 60) / w.km) + ' /km' : '–'], ["Calories", `${fmt(burned(w), 0)} kcal`, 'var(--ora)'], ["Dénivelé", `↑ ${fmt(w.gain || 0, 0)} m  ↓ ${fmt(w.loss || 0, 0)} m`], ["Km le plus rapide", fast ? paceStr(fast) : '–']])}
-    ${b5 ? `<p style="margin:10px 0 0">${chip(`5 km les plus rapides de cette course : ${durStr(b5)}`, 'trophy', 'var(--carb)')}</p>` : ''}
+    ${BEST.some(([m]) => bestDist(r, m)) ? `<div class="chips" style="margin-top:10px">${BEST.map(([m, l]) => { const t = bestDist(r, m); return t ? chip(`${l}: ${durStr(t)}`, 'trophy', 'var(--carb)') : ''; }).join('')}</div><p class="small mute" style="margin:4px 0 0">Segments les plus rapides de cette course.</p>` : ''}
     ${w.tot && w.sec && w.tot - w.sec > 30 ? `<p class="small mute" style="margin:8px 0 0">${fmtN("Temps total avec pauses : {n}", durStr(w.tot))}</p>` : ''}
     ${r.length > 1 ? routeBox(r) : ''}
     ${splitsHtml(sp)}${elevHtml(r)}
     <label class="f" for="f_rkcal">${ic('flame', 'var(--ora)')} Brûlé<span class="row" style="gap:6px"><input id="f_rkcal" type="text" inputmode="numeric" value="${w.kcal ?? ''}" placeholder="${burned({...w, kcal: undefined})}"><span class="small mute">kcal</span></span></label>
     <p class="small mute" style="margin-top:-4px">Laisse vide pour l'estimation d'après la distance, l'allure, le dénivelé et ton poids, ou saisis la valeur de ta montre.</p>
     <button class="btn" data-close>Terminé</button>
+    ${r.length > 1 ? `<button class="btn ghost" style="--c:var(--ind);margin-top:10px" id="runGpx">${ic('download')}Exporter en GPX</button>` : ''}
     <button class="btn ghost" style="--c:var(--pro);margin-top:10px" id="runDel">${ic('trash-2')}Supprimer</button>`);
   $('#f_rkcal').addEventListener('change', () => { const v = num($('#f_rkcal').value); w.kcal = v == null ? undefined : Math.round(v); hcPush([hcWorkout(w)]); save(); render(); });
+  const gx = $('#runGpx'); if (gx) gx.onclick = () => Native.save(`OpenReta-course-${new Date(w.d).toISOString().slice(0, 10)}.gpx`, 'application/gpx+xml', runGPX(w));
   $('#runDel').onclick = () => confirmSheet("Vraiment supprimer la course ?", "Supprimer", () => { D.workouts = D.workouts.filter(x => x !== w); hcDel('run', w.id); commit(); });
 }
 
@@ -3399,15 +3538,14 @@ function runRecords(runs) {
   const longest = runs.reduce((a, r) => (r.km || 0) > (a.km || 0) ? r : a, runs[0]);
   const splits = runs.flatMap(r => (r.sp || []).map(s => ({s: s[0], r})));
   const fastKm = splits.length ? splits.reduce((a, x) => x.s < a.s ? x : a) : null;
-  const fives = runs.map(r => ({t: best5k(r.r), r})).filter(x => x.t);
-  const five = fives.length ? fives.reduce((a, x) => x.t < a.t ? x : a) : null;
+  const bests = BEST.map(([m, l]) => { const xs = runs.map(r => ({t: bestDist(r.r, m), r})).filter(x => x.t); return xs.length ? ['trophy', fmtN("{n} le plus rapide", l), durStr(xs.reduce((a, x) => x.t < a.t ? x : a).t), xs.reduce((a, x) => x.t < a.t ? x : a).r] : null; }).filter(Boolean);
   const avgs = runs.filter(r => r.km >= 3).map(r => ({p: (r.sec || r.min * 60) / r.km, r}));
   const avg = avgs.length ? avgs.reduce((a, x) => x.p < a.p ? x : a) : null;
   const climb = runs.reduce((a, r) => (r.gain || 0) > (a.gain || 0) ? r : a, runs[0]);
   const rows = [
     ['ruler', "Course la plus longue", longest.km ? `${fmt(longest.km, 2)} km` : null, longest],
     ['zap', "Kilomètre le plus rapide", fastKm ? `${paceStr(fastKm.s)} min` : null, fastKm?.r],
-    ['trophy', "5 km les plus rapides", five ? durStr(five.t) : null, five?.r],
+    ...bests,
     ['gauge', "Meilleure allure moy. dès 3 km", avg ? `${paceStr(avg.p)} /km` : null, avg?.r],
     ['mountain', "Plus de dénivelé", climb.gain ? `${fmt(climb.gain, 0)} m` : null, climb]
   ].filter(x => x[2]);
@@ -4764,7 +4902,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.33';
+const APP_VERSION = '1.34';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Gratuit, sans pub, par des utilisateurs pour des utilisateurs.</p>

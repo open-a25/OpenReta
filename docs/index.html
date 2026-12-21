@@ -441,6 +441,38 @@ path.draw{animation:fadein .8s ease-out}
 .langs button{border:2px solid var(--line);background:var(--card);border-radius:18px;box-shadow:0 3px 0 var(--edge);padding:12px;display:flex;align-items:center;gap:10px;color:var(--ink);font-size:16px}
 .langs button span{font-size:26px;line-height:1}.langs button[aria-pressed=true]{border-color:var(--vio);background:color-mix(in srgb,var(--vio) 12%,var(--card))}
 [dir=rtl] .lucide-chevron-right,[dir=rtl] .lucide-chevron-left,[dir=rtl] .lucide-arrow-left{transform:scaleX(-1)}
+.runcount{position:fixed;inset:0;z-index:90;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--teal) 80%,#fff),color-mix(in srgb,var(--teal) 88%,#000));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;cursor:pointer}
+.cd-ring{width:210px;height:210px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#fff calc((var(--i) + 1) * 33.4%),rgba(255,255,255,.22) 0);animation:cdpop 1s ease-out;position:relative}
+.cd-ring::before{content:"";position:absolute;inset:12px;border-radius:50%;background:color-mix(in srgb,var(--teal) 88%,#000)}
+.cd-ring b{position:relative;font-size:120px;font-weight:900;line-height:1}
+.runcount span{font-weight:900;font-size:19px}.runcount small{opacity:.7;font-weight:700}
+@keyframes cdpop{0%{transform:scale(1.35);opacity:0}25%{transform:scale(1);opacity:1}100%{transform:scale(.94)}}
+.rgoal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.rgoal button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border-radius:18px;border:2px solid transparent;background:var(--soft);color:var(--mute);font:inherit;transition:transform .15s,background .2s,border-color .2s}
+.rgoal button svg{width:26px;height:26px}
+.rgoal button[aria-pressed=true]{background:color-mix(in srgb,var(--c) 14%,var(--card));border-color:var(--c);color:var(--c);transform:translateY(-2px)}
+.rgoal button[aria-pressed=true] svg{animation:gwig .5s ease}
+@keyframes gwig{40%{transform:rotate(-12deg) scale(1.2)}}
+.chip.on{box-shadow:0 0 0 2px var(--c) inset}
+.gtrack{position:relative;height:14px;border-radius:9px;background:var(--soft);margin:0 14px 0 4px}
+.gfill{position:absolute;inset:0 auto 0 0;width:var(--p,0%);border-radius:9px;background:linear-gradient(90deg,var(--ind),var(--teal),var(--ind));background-size:200% 100%;animation:gflow 2.4s linear infinite;transition:width .9s ease}
+.gtrack.done .gfill{background:var(--teal);animation:none}
+@keyframes gflow{to{background-position:-200% 0}}
+.grun,.gflag{position:absolute;top:50%;display:grid;place-items:center;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.grun{left:var(--p,0%);color:var(--ind);transition:left .9s ease;animation:gbob .7s ease-in-out infinite alternate}
+.gtrack.done .grun{color:var(--teal);animation:gbig .6s ease 3}
+.gflag{left:100%;color:var(--pro)}.grun svg,.gflag svg{width:16px;height:16px}
+@keyframes gbob{to{transform:translateY(-3px)}}
+@keyframes gbig{50%{transform:scale(1.35)}}
+.goalparty{position:fixed;inset:0;z-index:95;display:grid;place-items:center;background:rgba(0,0,0,.35);animation:gpin .3s ease}
+.goalparty.out{opacity:0;transition:opacity .3s}
+.gp-card{background:var(--card);border-radius:28px;padding:26px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;max-width:300px;animation:gpcard .55s cubic-bezier(.2,1.4,.4,1)}
+.gp-ring{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--carb) 22%,var(--card));color:var(--carb);margin-bottom:6px;animation:gpspin 1.2s ease}
+.gp-ring svg{width:52px;height:52px}
+.gp-card b{font-size:24px;font-weight:900}.gp-card span{font-weight:900;color:var(--teal)}.gp-card small{color:var(--mute);font-weight:700}
+@keyframes gpin{from{opacity:0}}@keyframes gpcard{from{transform:scale(.6) translateY(40px);opacity:0}}
+@keyframes gpspin{0%{transform:rotate(-30deg) scale(.4)}60%{transform:rotate(12deg) scale(1.15)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.gfill,.grun,.gp-card,.gp-ring,.cd-ring{animation:none!important}}
 </style>
 <script>window.__LANGS=["de", "ary", "en", "es", "fr"];</script>
 <script src="lib/lucide.min.js"></script>

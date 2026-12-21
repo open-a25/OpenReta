@@ -51,6 +51,10 @@ public class RunService extends Service implements LocationListener, SensorEvent
     private static double[] anchor;
     private static int nextKm = 1;
     private static long lastKmMoving;
+    /* Auto-Pause: Steht man länger als 10 Sekunden (keine 4 m Bewegung), zählt die Standzeit bis auf 3 Sekunden nicht als Laufzeit. */
+    private static long autoMs;
+    private static boolean goalSaid, halfSaid;
+    static boolean autoPause() { return words.optBoolean("auto", false); }
     static volatile RunService instance;
     static JSONObject words = new JSONObject();
     static String w(String k, String def) { return words.optString(k, def); }
@@ -80,6 +84,9 @@ public class RunService extends Service implements LocationListener, SensorEvent
             nextKm = 1;
             lastKmMoving = 0;
             lastAcc = -1;
+            autoMs = 0;
+            goalSaid = false;
+            halfSaid = false;
             voice = withVoice;
         }
         launch(c);
@@ -155,7 +162,9 @@ public class RunService extends Service implements LocationListener, SensorEvent
             if (start == 0) return 0;
             long end = active ? now : stoppedAt;
             long p = pausedMs + (paused ? now - pausedAt : 0);
-            return Math.max(end - start - p, 0);
+            long still = 0;
+            if (autoPause() && active && !paused && anchor != null && (int) anchor[5] == seg && now - anchor[0] > 10000) still = now - (long) anchor[0] - 3000;
+            return Math.max(end - start - p - autoMs - still, 0);
         }
     }
 
@@ -174,6 +183,10 @@ public class RunService extends Service implements LocationListener, SensorEvent
                 o.put("dist", dist);
                 o.put("acc", lastAcc);
                 o.put("voice", voice);
+                o.put("autoMs", autoMs);
+                o.put("goalSaid", goalSaid);
+                o.put("halfSaid", halfSaid);
+                o.put("words", words);
                 o.put("n", PTS.size());
                 o.put("running", instance != null);
                 JSONArray a = new JSONArray();
@@ -231,6 +244,11 @@ public class RunService extends Service implements LocationListener, SensorEvent
                 src = o.optString("src", "gps");
                 dist = o.optDouble("dist", 0);
                 voice = o.optBoolean("voice", true);
+                autoMs = o.optLong("autoMs");
+                goalSaid = o.optBoolean("goalSaid");
+                halfSaid = o.optBoolean("halfSaid");
+                JSONObject wo = o.optJSONObject("words");
+                if (wo != null) words = wo;
                 boolean wasActive = o.optBoolean("active");
                 JSONArray a = o.optJSONArray("pts");
                 PTS.clear();
@@ -340,16 +358,16 @@ public class RunService extends Service implements LocationListener, SensorEvent
                 } else {
                     double d = meters(anchor[1], anchor[2], p[1], p[2]);
                     double dt = (p[0] - anchor[0]) / 1000.0;
-                    if (d >= 4 && (dt <= 0 || d / dt <= 12)) {
-                        dist += d;
-                        anchor = p;
-                    } else if (d >= 4) {
+                    if (d >= 4) {
+                        if (dt <= 0 || d / dt <= 12) dist += d;
+                        if (autoPause() && p[0] - anchor[0] > 10000) autoMs += (long) (p[0] - anchor[0]) - 3000;
                         anchor = p;
                     }
                 }
             }
         }
         checkKm();
+        checkGoal();
         long now = System.currentTimeMillis();
         if (now - lastSave > 15000) {
             lastSave = now;
@@ -369,7 +387,23 @@ public class RunService extends Service implements LocationListener, SensorEvent
             nextKm++;
             if (!voice) return;
         }
-        speak(km + " " + w("km", "Kilometer") + ". " + w("time", "Zeit") + " " + spoken(mv) + ". " + w("last", "Letzter Kilometer") + " " + spoken(split) + ".");
+        speak(km + " " + w("km", "Kilometer") + ". " + w("time", "Zeit") + " " + spoken(mv) + ". " + w("last", "Letzter Kilometer") + " " + spoken(split) + ". " + w("avg", "Durchschnitt") + " " + spoken(mv / km) + " " + w("perkm", "pro Kilometer") + ".");
+    }
+
+    /* Laufziel: Ansage bei Halbzeit und am Ziel (Strecke oder Zeit). */
+    private void checkGoal() {
+        long mv = moving(System.currentTimeMillis());
+        double gk = words.optDouble("goalKm", 0), gm = words.optDouble("goalMin", 0), part;
+        String text = null;
+        synchronized (LOCK) {
+            if (!voice || !active || paused || goalSaid) return;
+            if (gk > 0) part = dist / (gk * 1000);
+            else if (gm > 0) part = mv / (gm * 60000);
+            else return;
+            if (part >= 1) { goalSaid = true; text = w("goal", "Ziel erreicht") + ". " + w("time", "Zeit") + " " + spoken(mv) + "."; }
+            else if (part >= .5 && !halfSaid) { halfSaid = true; text = w("half", "Halbzeit"); }
+        }
+        if (text != null) speak(text);
     }
 
     private static String spoken(long ms) {

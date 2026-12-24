@@ -219,7 +219,7 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('input', e => {
   const t = e.target, v = num(t.value);
-  if (t.id === 'cdose' || t.id === 'cvial') { if (t.id === 'cdose') D.calc.dose = v || 0; else D.calc.vial = v || 0; save(); const o = $('#calcOut'); if (o && D.calc.vial > 0 && D.calc.water > 0) { o.innerHTML = calcOut(false); icons(); } }
+  if (t.id === 'cdose' || t.id === 'cvial' || t.id === 'cpen') { if (t.id === 'cdose') D.calc.dose = v || 0; else if (t.id === 'cpen') { D.calc.pen = v || 0; const pp = $('#penPer'); if (pp) pp.textContent = `${fmt(penMg() / penU(), 3)} mg/E`; } else D.calc.vial = v || 0; save(); const o = $('#calcOut'); if (o && (calcMode() === 'pen' ? penMg() > 0 : D.calc.vial > 0 && D.calc.water > 0)) { o.innerHTML = calcOut(false); icons(); } }
   if (t.dataset.w && D.session) { const [a, b] = t.dataset.w.split('-').map(Number); D.session.ex[a].sets[b].w = fromU(v ?? 0, 'kg'); save(); }
   if (t.dataset.rir && D.session) { const [a, b] = t.dataset.rir.split('-').map(Number); D.session.ex[a].sets[b].rir = t.value === '' ? '' : Math.max(0, Math.min(10, Math.round(v ?? 0))); save(); }
   if (t.dataset.r && D.session) { const [a, b] = t.dataset.r.split('-').map(Number); D.session.ex[a].sets[b].r = Math.round(v ?? 0); save(); }
@@ -249,6 +249,12 @@ if (HC.on()) setTimeout(() => hcPull(false), 800);
 setTimeout(() => updAuto(false), 2500);
 /* Web-App vom Homescreen wird oft nur fortgesetzt statt neu gestartet: dann auch nach Updates schauen */
 if (Upd.web()) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updAuto(false); });
+/* Rechner: Spritze oder Pen */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cmode]'); if (!b) return;
+  D.calc.mode = b.dataset.cmode; if (D.calc.mode === 'pen' && !(+D.calc.pen > 0)) D.calc.pen = penMg();
+  save(); Native.vibrate(15); U.tabCache = {}; render();
+});
 /* Spritzengröße wählen (Rechner) */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-syr]'); if (!b) return;

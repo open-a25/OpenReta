@@ -2499,5 +2499,22 @@
 "Schnellste {n}": "{n} le plus rapide",
 "Tippen zum Überspringen": "Touche pour passer",
 "Lauf weiter oder beende ihn, wann du willst.": "Continue ou termine quand tu veux.",
-"{n} km in": "{n} km en"
+"{n} km in": "{n} km en",
+"{n} Einheiten": "{n} unités",
+"Vial + BAC-Wasser": "Flacon + eau BAC",
+"Wirkstoff im Pen": "Principe actif dans le stylo",
+"Einheiten pro Pen": "Unités par stylo",
+"mg/E": "mg/U",
+"Spritze oder Pen": "Seringue ou stylo",
+"{n} mg pro Einheit": "{n} mg par unité",
+"Pen mit {n} mg": "stylo de {n} mg",
+"und {n} Einheiten": "et {n} unités",
+"{n} Dosen pro Pen": "{n} doses par stylo",
+"Rest {n} E": "reste {n} U",
+"Die Dosis ist größer als ein ganzer Pen ({n} E).": "La dose dépasse un stylo entier ({n} U).",
+"statt {n} mg": "au lieu de {n} mg",
+"Einheiten am Pen einstellen": "unités à régler sur le stylo",
+"{n} Einheiten am Pen einstellen": "Régler {n} unités sur le stylo",
+"Diese Dosis {n} von": "Cette dose {n} sur",
+"Der Pen stellt nur ganze Einheiten ein, also {n} E": "Le stylo ne règle que des unités entières, donc {n} U"
 }

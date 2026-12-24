@@ -2499,5 +2499,22 @@
 "Schnellste {n}": "Asra3 {n}",
 "Tippen zum Überspringen": "Nzel bach tfout",
 "Lauf weiter oder beende ihn, wann du willst.": "Kmmel jri wla sali fach bghiti.",
-"{n} km in": "{n} km f"
+"{n} km in": "{n} km f",
+"{n} Einheiten": "{n} unités",
+"Vial + BAC-Wasser": "Vial + lma BAC",
+"Wirkstoff im Pen": "Lmadda f stylo",
+"Einheiten pro Pen": "Unités f stylo",
+"mg/E": "mg/U",
+"Spritze oder Pen": "Seringue wla stylo",
+"{n} mg pro Einheit": "{n} mg f kol unité",
+"Pen mit {n} mg": "stylo fih {n} mg",
+"und {n} Einheiten": "w {n} unités",
+"{n} Dosen pro Pen": "{n} doses f stylo",
+"Rest {n} E": "ba9i {n} U",
+"Die Dosis ist größer als ein ganzer Pen ({n} E).": "Dose kbar men stylo kamel ({n} U).",
+"statt {n} mg": "f blast {n} mg",
+"Einheiten am Pen einstellen": "unités dir-hom f stylo",
+"{n} Einheiten am Pen einstellen": "Dir {n} unités f stylo",
+"Diese Dosis {n} von": "Had dose {n} men",
+"Der Pen stellt nur ganze Einheiten ein, also {n} E": "Stylo kaydir ghir unités kamlin, ya3ni {n} U"
 }

@@ -2499,5 +2499,22 @@
 "Schnellste {n}": "Fastest {n}",
 "Tippen zum Überspringen": "Tap to skip",
 "Lauf weiter oder beende ihn, wann du willst.": "Keep running or finish whenever you like.",
-"{n} km in": "{n} km in"
+"{n} km in": "{n} km in",
+"{n} Einheiten": "{n} units",
+"Vial + BAC-Wasser": "Vial + BAC water",
+"Wirkstoff im Pen": "Active substance in pen",
+"Einheiten pro Pen": "Units per pen",
+"mg/E": "mg/U",
+"Spritze oder Pen": "Syringe or pen",
+"{n} mg pro Einheit": "{n} mg per unit",
+"Pen mit {n} mg": "pen with {n} mg",
+"und {n} Einheiten": "and {n} units",
+"{n} Dosen pro Pen": "{n} doses per pen",
+"Rest {n} E": "{n} U left over",
+"Die Dosis ist größer als ein ganzer Pen ({n} E).": "The dose is larger than a whole pen ({n} U).",
+"statt {n} mg": "instead of {n} mg",
+"Einheiten am Pen einstellen": "units to dial on the pen",
+"{n} Einheiten am Pen einstellen": "Dial {n} units on the pen",
+"Diese Dosis {n} von": "This dose {n} of",
+"Der Pen stellt nur ganze Einheiten ein, also {n} E": "The pen only dials whole units, so {n} U"
 }

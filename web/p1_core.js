@@ -155,7 +155,7 @@ const defaults = () => ({
   goals: {kcal: 2000, p: 140, c: 0, f: 0},
   inj: [], vials: [], outs: [], weights: [], foods: [], favs: [], workouts: [], photos: [], checks: [], skips: [], people: [],
   train: {mode: 1, pick: ['ruecken', 'bizeps'], cdur: 60, dur: 60, days: 3, level: 0, equip: 0, dayIndex: 0, swaps: {}, warmup: 1, rir: 1, deloadEvery: 8, deloadDone: 0, deloadUntil: 0, deloadWeek: 0, known: {}, step: {}, note: {}, noEq: []},
-  calc: {vial: 10, water: 2, dose: 2},
+  calc: {vial: 10, water: 2, dose: 2, mode: 'syr', pen: 0},
   hc: {last: 0, seen: [], pushed: false},
   steps: {},
   session: null

@@ -473,6 +473,20 @@ path.draw{animation:fadein .8s ease-out}
 @keyframes gpin{from{opacity:0}}@keyframes gpcard{from{transform:scale(.6) translateY(40px);opacity:0}}
 @keyframes gpspin{0%{transform:rotate(-30deg) scale(.4)}60%{transform:rotate(12deg) scale(1.15)}100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.gfill,.grun,.gp-card,.gp-ring,.cd-ring{animation:none!important}}
+.cmode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 12px}
+.cmode button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px;border-radius:16px;border:2px solid var(--line);background:var(--card);color:var(--mute);font:inherit;transition:transform .15s,border-color .2s,background .2s}
+.cmode button svg{width:24px;height:24px}.cmode button b{color:inherit}.cmode button small{font-size:11px;font-weight:700;opacity:.8}
+.cmode button[aria-pressed=true]{border-color:var(--vio);background:color-mix(in srgb,var(--vio) 12%,var(--card));color:var(--vio)}
+.cmode button[aria-pressed=true] svg{animation:gwig .5s ease}.cmode button:active{transform:scale(.96)}
+.pensc{width:100%;height:auto;display:block;overflow:visible}
+.pensc .pfill{transform-box:fill-box;transform-origin:right center}
+.pensc.grow .pfill{animation:penFill .9s cubic-bezier(.2,.9,.3,1) both}
+.pensc.grow .pridge{animation:penTurn .9s cubic-bezier(.2,.9,.3,1) both}
+.pensc.grow .pwin{animation:penPop .9s ease both}
+@keyframes penFill{from{transform:scaleX(0)}}
+@keyframes penTurn{from{transform:translateX(-30px)}}
+@keyframes penPop{0%,60%{opacity:.2}100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.pensc.grow .pfill,.pensc.grow .pridge,.pensc.grow .pwin{animation:none}}
 </style>
 <script>window.__LANGS=["de", "ary", "en", "es", "fr"];</script>
 <script src="lib/lucide.min.js"></script>

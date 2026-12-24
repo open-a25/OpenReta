@@ -156,7 +156,7 @@ const defaults = () => ({
   goals: {kcal: 2000, p: 140, c: 0, f: 0},
   inj: [], vials: [], outs: [], weights: [], foods: [], favs: [], workouts: [], photos: [], checks: [], skips: [], people: [],
   train: {mode: 1, pick: ['ruecken', 'bizeps'], cdur: 60, dur: 60, days: 3, level: 0, equip: 0, dayIndex: 0, swaps: {}, warmup: 1, rir: 1, deloadEvery: 8, deloadDone: 0, deloadUntil: 0, deloadWeek: 0, known: {}, step: {}, note: {}, noEq: []},
-  calc: {vial: 10, water: 2, dose: 2},
+  calc: {vial: 10, water: 2, dose: 2, mode: 'syr', pen: 0},
   hc: {last: 0, seen: [], pushed: false},
   steps: {},
   session: null
@@ -1403,8 +1403,10 @@ function inj() {
   return `<h2>Injection</h2>${top}${siteCard}${vialCard}
   <section class="card">
     ${head("Reta calculator", 'calculator', 'var(--vio)', `<button class="chip preset" style="--c:var(--teal)" id="guideBtn">${ic('graduation-cap')}Guide</button>`)}
-    <label class="f" for="cvial">Amount in vial <span class="row" style="gap:6px"><input id="cvial" type="text" inputmode="decimal" value="${fmt(c.vial, 2)}"><span class="small mute">mg</span></span></label>
-    <label class="f">BAC water <span class="row" style="gap:6px"><button class="round" data-water="-0.5" aria-label="Less water">${ic('minus')}</button><b class="num">${fmt(c.water)} ml</b><button class="round" data-water="0.5" aria-label="More water">${ic('plus')}</button></span></label>
+    <div class="cmode" role="group" aria-label="Syringe or pen">${[['syr', "Injection", 'syringe'], ['pen', "Pen", 'pen-line']].map(([k, l, i]) => `<button type="button" data-cmode="${k}" aria-pressed="${calcMode() === k}">${ic(i)}<b>${l}</b><small>${k === 'pen' ? fmtN("{n} units", penU()) : "Vial + BAC water"}</small></button>`).join('')}</div>
+    ${calcMode() === 'pen' ? `<label class="f" for="cpen">Active substance in pen <span class="row" style="gap:6px"><input id="cpen" type="text" inputmode="decimal" value="${fmt(penMg(), 2)}"><span class="small mute">mg</span></span></label>
+    <label class="f">Units per pen <span class="row" style="gap:6px"><b class="num">${penU()} ${UNIT}</b><span class="small mute" id="penPer">${fmt(penMg() / penU(), 3)} mg/U</span></span></label>` : `<label class="f" for="cvial">Amount in vial <span class="row" style="gap:6px"><input id="cvial" type="text" inputmode="decimal" value="${fmt(c.vial, 2)}"><span class="small mute">mg</span></span></label>
+    <label class="f">BAC water <span class="row" style="gap:6px"><button class="round" data-water="-0.5" aria-label="Less water">${ic('minus')}</button><b class="num">${fmt(c.water)} ml</b><button class="round" data-water="0.5" aria-label="More water">${ic('plus')}</button></span></label>`}
     <label class="f" for="cdose">Your dose <span class="row" style="gap:6px"><input id="cdose" type="text" inputmode="decimal" value="${fmt(c.dose, 3)}"><span class="small mute">mg</span></span></label>
     <div id="calcOut">${calcOut()}</div>
     <p class="small mute" style="margin-bottom:0">Pure conversion of your inputs, not a substitute for medical advice.</p>
@@ -1442,7 +1444,43 @@ function syrScale(units, cap = syrCap(), anim = true) {
   </svg>`;
 }
 const syrPick = () => `<div class="syrpick" role="group" aria-label="Syringe size">${SYRS.map(n => `<button type="button" data-syr="${n}" aria-pressed="${syrCap() === n}">${n} ${UNIT}<small>${fmt(n / 100, 1)} ml</small></button>`).join('')}</div>`;
+/* Pen: immer 80 Einheiten (einstellbar über das angelegte Pen), nur ganze Einheiten am Drehknopf */
+const calcMode = () => D.calc.mode === 'pen' ? 'pen' : 'syr';
+const penU = () => { const v = activeVial(); return isPen(v) && v.water > 0 ? Math.round(v.water * 100) : (+D.settings.penUnits > 0 ? +D.settings.penUnits : 80); };
+const penMg = () => +D.calc.pen > 0 ? +D.calc.pen : (() => { const v = activeVial(); return isPen(v) ? v.total : 10; })();
+function penScale(units, total, anim = true) {
+  const u = Math.max(0, Math.min(units || 0, total)), L = 46, W = 168, w = u / total * W, shown = Math.round(u);
+  let ticks = '';
+  for (let t = 0; t <= total; t += 5) { const x = L + W - t / total * W, big = t % 20 === 0; ticks += `<line x1="${x.toFixed(1)}" y1="${big ? 22 : 25}" x2="${x.toFixed(1)}" y2="29" stroke="currentColor" stroke-opacity="${big ? .55 : .3}" stroke-width="${big ? 1.5 : 1}"/>`; if (big) ticks += `<text x="${x.toFixed(1)}" y="17" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor" fill-opacity=".5">${t}</text>`; }
+  return `<svg class="pensc${anim ? ' grow' : ''}" viewBox="0 0 330 74" role="img" aria-label="${esc(fmtN("Dial {n} units on the pen", shown))}">
+    <defs><linearGradient id="pbody" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7b7ff8"/><stop offset="1" stop-color="#4b3fb8"/></linearGradient>
+    <linearGradient id="pknob" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e6e6ee"/><stop offset="1" stop-color="#8a8a96"/></linearGradient></defs>
+    <rect x="4" y="37" width="20" height="2.4" rx="1" fill="currentColor" fill-opacity=".45"/>
+    <path d="M24 31 H${L - 4} V45 H24 Q20 45 20 41 V35 Q20 31 24 31 Z" fill="currentColor" fill-opacity=".25"/>
+    <rect x="${L - 4}" y="27" width="${W + 8}" height="22" rx="6" fill="currentColor" fill-opacity=".05" stroke="currentColor" stroke-opacity=".35" stroke-width="2"/>
+    <rect x="${L}" y="30" width="${W}" height="16" rx="3" fill="var(--vio)" fill-opacity=".18"/>
+    <rect class="pfill" x="${(L + W - w).toFixed(1)}" y="30" width="${w.toFixed(1)}" height="16" rx="3" fill="var(--vio)" fill-opacity=".7"/>
+    ${ticks}
+    <rect x="${L + W + 4}" y="22" width="62" height="32" rx="8" fill="url(#pbody)"/>
+    <rect x="${L + W + 14}" y="28" width="42" height="20" rx="4" fill="#fff" fill-opacity=".95"/>
+    <text class="pwin" x="${L + W + 35}" y="43" text-anchor="middle" font-size="14" font-weight="900" fill="#3a3d58" font-family="Nunito,system-ui">${shown}</text>
+    <g class="pdial"><rect x="${L + W + 66}" y="24" width="36" height="28" rx="7" fill="url(#pknob)"/>
+    <clipPath id="pkc"><rect x="${L + W + 68}" y="26" width="32" height="24" rx="5"/></clipPath>
+    <g clip-path="url(#pkc)"><g class="pridge">${Array.from({length: 12}, (_, i) => `<rect x="${L + W + 60 + i * 5}" y="27" width="2.2" height="22" rx="1" fill="#000" fill-opacity=".18"/>`).join('')}</g></g></g>
+    <text x="${L + W / 2}" y="66" text-anchor="middle" font-size="9.5" font-weight="800" fill="currentColor" fill-opacity=".55">${esc(fmtN("This dose {n} of", shown))} ${total} ${UNIT}</text>
+  </svg>`;
+}
+function penOut(anim = true) {
+  const total = penU(), mg = penMg(), per = mg / total, exact = per > 0 ? D.calc.dose / per : 0, units = Math.round(exact), real = units * per, doses = units > 0 ? Math.floor(total / units + 1e-9) : 0;
+  const over = exact > total + .05, off = !over && exact > 0 && Math.abs(exact - units) > .05;
+  return `<div class="big" style="margin:6px 0">${fmt(units, 0)}<small>units to dial on the pen</small></div>
+    <div class="mute small">${fmtN("{n} mg per unit", fmt(per, 3))}, ${fmtN("pen with {n} mg", fmt(mg, 2))} ${fmtN("and {n} units", total)}</div>
+    <div class="syrbox">${penScale(units, total, anim)}</div>
+    <div class="chips" style="margin-top:10px">${chip(fmtN("{n} doses per pen", doses), 'layers', 'var(--teal)')}${units > 0 ? chip(fmtN("{n} U left over", Math.max(total - doses * units, 0)), 'circle-dashed', 'var(--mute)') : ''}</div>
+    ${over ? `<div class="gbox" style="--c:var(--ora);margin-top:10px">${ic('triangle-alert')}<span>${esc(fmtN("The dose is larger than a whole pen ({n} U).", total))}</span></div>` : off ? `<p class="small mute" style="margin:8px 0 0">${ic('ruler')} ${esc(fmtN("The pen only dials whole units, so {n} U", units))} = ${fmt(real, 3)} mg ${esc(fmtN("instead of {n} mg", fmt(D.calc.dose, 3)))}.</p>` : ''}`;
+}
 function calcOut(anim = true) {
+  if (calcMode() === 'pen') return penOut(anim);
   const c = D.calc, cc = c.vial / c.water, units = c.dose / cc * 100, cap = syrCap(), step = syrStep(cap), note = syrNote(units, cap);
   const off = !note && units > 0 && Math.abs(units / step - Math.round(units / step)) > .05;
   return `<div class="big" style="margin:6px 0">${fmt(units)}<small>units</small></div>
@@ -4902,7 +4940,7 @@ function buildReport(days, opt) {
 }
 
 /* ---------- Über OpenReta: Hinweise, Datenschutz, Lizenzen ---------- */
-const APP_VERSION = '1.34';
+const APP_VERSION = '1.35';
 function aboutSheet() {
   sheet(`<div style="display:flex;justify-content:center">${logoSVG(64)}</div>
     <h2 class="sh" style="text-align:center;margin:8px 0 0">OpenReta</h2><p class="small mute" style="text-align:center;margin:0 0 12px">Version ${APP_VERSION}. Free, without ads, by users for users.</p>
@@ -5416,7 +5454,7 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('input', e => {
   const t = e.target, v = num(t.value);
-  if (t.id === 'cdose' || t.id === 'cvial') { if (t.id === 'cdose') D.calc.dose = v || 0; else D.calc.vial = v || 0; save(); const o = $('#calcOut'); if (o && D.calc.vial > 0 && D.calc.water > 0) { o.innerHTML = calcOut(false); icons(); } }
+  if (t.id === 'cdose' || t.id === 'cvial' || t.id === 'cpen') { if (t.id === 'cdose') D.calc.dose = v || 0; else if (t.id === 'cpen') { D.calc.pen = v || 0; const pp = $('#penPer'); if (pp) pp.textContent = `${fmt(penMg() / penU(), 3)} mg/U`; } else D.calc.vial = v || 0; save(); const o = $('#calcOut'); if (o && (calcMode() === 'pen' ? penMg() > 0 : D.calc.vial > 0 && D.calc.water > 0)) { o.innerHTML = calcOut(false); icons(); } }
   if (t.dataset.w && D.session) { const [a, b] = t.dataset.w.split('-').map(Number); D.session.ex[a].sets[b].w = fromU(v ?? 0, 'kg'); save(); }
   if (t.dataset.rir && D.session) { const [a, b] = t.dataset.rir.split('-').map(Number); D.session.ex[a].sets[b].rir = t.value === '' ? '' : Math.max(0, Math.min(10, Math.round(v ?? 0))); save(); }
   if (t.dataset.r && D.session) { const [a, b] = t.dataset.r.split('-').map(Number); D.session.ex[a].sets[b].r = Math.round(v ?? 0); save(); }
@@ -5446,6 +5484,12 @@ if (HC.on()) setTimeout(() => hcPull(false), 800);
 setTimeout(() => updAuto(false), 2500);
 /* Web-App vom Homescreen wird oft nur fortgesetzt statt neu gestartet: dann auch nach Updates schauen */
 if (Upd.web()) document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updAuto(false); });
+/* Rechner: Spritze oder Pen */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cmode]'); if (!b) return;
+  D.calc.mode = b.dataset.cmode; if (D.calc.mode === 'pen' && !(+D.calc.pen > 0)) D.calc.pen = penMg();
+  save(); Native.vibrate(15); U.tabCache = {}; render();
+});
 /* Spritzengröße wählen (Rechner) */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-syr]'); if (!b) return;

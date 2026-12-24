@@ -2499,5 +2499,22 @@
 "Schnellste {n}": "{n} más rápido",
 "Tippen zum Überspringen": "Toca para saltar",
 "Lauf weiter oder beende ihn, wann du willst.": "Sigue corriendo o termina cuando quieras.",
-"{n} km in": "{n} km en"
+"{n} km in": "{n} km en",
+"{n} Einheiten": "{n} unidades",
+"Vial + BAC-Wasser": "Vial + agua BAC",
+"Wirkstoff im Pen": "Principio activo en el pen",
+"Einheiten pro Pen": "Unidades por pen",
+"mg/E": "mg/U",
+"Spritze oder Pen": "Jeringa o pen",
+"{n} mg pro Einheit": "{n} mg por unidad",
+"Pen mit {n} mg": "pen de {n} mg",
+"und {n} Einheiten": "y {n} unidades",
+"{n} Dosen pro Pen": "{n} dosis por pen",
+"Rest {n} E": "sobran {n} U",
+"Die Dosis ist größer als ein ganzer Pen ({n} E).": "La dosis es mayor que un pen entero ({n} U).",
+"statt {n} mg": "en lugar de {n} mg",
+"Einheiten am Pen einstellen": "unidades a marcar en el pen",
+"{n} Einheiten am Pen einstellen": "Marcar {n} unidades en el pen",
+"Diese Dosis {n} von": "Esta dosis {n} de",
+"Der Pen stellt nur ganze Einheiten ein, also {n} E": "El pen solo marca unidades enteras, así que {n} U"
 }
